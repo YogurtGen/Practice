@@ -20,6 +20,7 @@ const icons={
  bulb:'<path d="M9 18h6m-6 3h6M8 15a7 7 0 1 1 8 0c-1 1-1 2-1 3H9c0-1 0-2-1-3z"/>',
  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
  flag:'<path d="M5 22V3m0 0h13l-3 5 3 5H5"/>',
+ chevron:'<path d="m7 10 5 5 5-5"/>',
  moon:'<path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/>',
  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
 };
@@ -37,9 +38,12 @@ try{quizSoundEnabled=localStorage.getItem(quizSoundKey)!=='off';}catch{}
 const storageKey='kawan-belajar-v1';let storageError=false;
 let saved={version:contentVersion,history:[],active:null,flashKnown:[],read:[]};
 try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(!parsed||!Array.isArray(parsed.history))throw new Error('Data tidak valid');saved={...saved,...parsed};if(parsed.version!==contentVersion){saved.active=null;saved.flashKnown=[];}}}catch{storageError=true;}
-let route='home',selectedTopic=topics[0].id,librarySearch='',libraryExam='mix',courseSearch='',reviewOnlyWrong=true,flash=null,celebration=null,resultSession=null;
+let route='home',selectedTopic=topics[0].id,librarySearch='',libraryExam='mix',courseSearch='',reviewOnlyWrong=true,flash=null,resultSession=null;
 let config={courseId:courses[0].id,...courses[0].setup,cumulative:false,topicId:null};
-const labels={home:'Beranda',setup:'Latihan PPP',study:'Ruang belajar',flash:'Flip card',progress:'Perkembanganku',sources:'Sumber & cakupan',quiz:'Latihan PPP',results:'Evaluasi latihan'};
+let setupExpanded=false, countAdjusted=false, mapFilter='all';
+const labels={home:'Beranda',setup:'Latihan',study:'Ruang belajar',flash:'Flip card',progress:'Riwayat latihan',sources:'Sumber & cakupan',quiz:'Latihan',results:'Evaluasi latihan'};
+const examLabels={uts:'UTS',uas:'UAS',mix:'UTS + UAS'};
+const difficultyLabels={easy:'Easy',medium:'Medium',hard:'Hard',mix:'Campuran'};
 const modeCourses={setup:null,study:null,flash:null};
 const pickerSearch={setup:'',study:'',flash:''};
 const getCourse=id=>courses.find(c=>c.id===id);
@@ -60,8 +64,9 @@ function chooseCourse(courseId,mode){
   const course=getCourse(courseId);if(!course||!['setup','study','flash'].includes(mode)||!topicsFor(courseId).length)return;
   modeCourses[mode]=courseId;
   if(mode==='setup'){
-    if(config.courseId!==courseId)config={courseId,...course.setup,cumulative:false,topicId:null};
-    else config.topicId=null;
+    config={courseId,...course.setup,cumulative:false,topicId:null};
+    setupExpanded=false;
+    countAdjusted=false;
   }
   if(mode==='study'){librarySearch='';libraryExam='mix';selectedTopic=topicsFor(courseId)[0].id;}
   if(mode==='flash'){flash=null;startFlash(null,'mix',false,courseId);}
@@ -74,22 +79,51 @@ function coursePickerCards(mode){
   return available.map(course=>{const cardCount=concepts.filter(c=>c.courseId===course.id).length;const questionCount=questionsFor(course.id).length;return `<article class="course-panel"><div class="course-symbol">${icon('book')}</div><h2>${esc(course.title)}</h2><p class="description">${esc(course.description)}</p><div class="course-meta"><span>${topicsFor(course.id).length} topik</span><span>${mode==='setup'?questionCount+' soal':cardCount+(mode==='flash'?' kartu':' konsep')}</span></div>${button('Pilih '+esc(course.title),'choose-course','primary',`data-course="${course.id}" data-mode="${mode}"`)}</article>`;}).join('');
 }
 function coursePicker(mode){
-  const descriptions={setup:'Mau latihan mata kuliah apa? Pilih dulu, lalu atur ujian dan jumlah soal.',study:'Mau baca materi apa? Pilih mata kuliah untuk membuka kelompok bacaannya.',flash:'Mau mengingat materi apa? Pilih mata kuliah untuk membuka kartunya.'};
-  return `${pageTitle(labels[mode],descriptions[mode])}${mode==='setup'&&saved.active?`<div class="notice">Ada latihan ${esc(getCourse(saved.active.config.courseId)?.title||'sebelumnya')} yang belum selesai. ${button('Lanjutkan sesi itu','resume','link')}</div>`:''}<section class="course-picker"><div class="section-head"><h2>Pilihan mata kuliah</h2><p>${courses.filter(c=>topicsFor(c.id).length).length} tersedia</p></div><label class="searchbox">${icon('search')}<input id="picker-search" type="search" data-mode="${mode}" value="${esc(pickerSearch[mode])}" aria-label="Cari mata kuliah" placeholder="Cari mata kuliah…"></label><div class="course-picker-grid" id="picker-courses">${coursePickerCards(mode)}</div><p class="subtle" style="margin-top:18px">Mata kuliah lain akan muncul di sini setelah materinya ditambahkan.</p></section>`;
+  const descriptions={
+    setup:'Pilih mata kuliah untuk pemanasan atau persiapan ujian.',
+    study:'Buka ringkasan konsep dan contoh kasus sesuai mata kuliah.',
+    flash:'Pilih mata kuliah untuk menguji ingatanmu.',
+  };
+  return `${pageTitle(mode==='setup'?'Pilih mata kuliah':labels[mode],descriptions[mode])}
+    ${mode==='setup'&&saved.active?`<div class="notice">${activeSessionSummary()} ${button('Lanjutkan latihan','resume','link')}</div>`:''}
+    <section class="course-picker">
+      <label class="searchbox">${icon('search')}<input id="picker-search" type="search" data-mode="${mode}" value="${esc(pickerSearch[mode])}" aria-label="Cari mata kuliah" placeholder="Cari mata kuliah…"></label>
+      <div class="course-picker-grid" id="picker-courses">${coursePickerCards(mode)}</div>
+    </section>`;
 }
-function courseBar(mode){const course=modeCourse(mode);return `<div class="mode-course-bar"><div><span class="subtle">Mata kuliah</span><strong>${esc(course.title)}</strong></div>${button('Ganti mata kuliah','change-course','',`data-mode="${mode}"`)}</div>`;}
+function courseBar(mode){
+  const course=modeCourse(mode);
+  return `<div class="mode-course-bar"><strong>${esc(course.title)}</strong>${button('Ganti','change-course','link',`data-mode="${mode}" aria-label="Ganti mata kuliah"`)}</div>`;
+}
+const storageNotice='<div class="storage-error" role="status">Penyimpanan di browser tidak tersedia atau data lama tidak bisa dibaca. Kamu tetap bisa belajar selama halaman ini terbuka.</div>';
 function persist(){
   saved.version=contentVersion;
-  try{localStorage.setItem(storageKey,JSON.stringify(saved));}catch{storageError=true;}
+  try{localStorage.setItem(storageKey,JSON.stringify(saved));}catch{
+    storageError=true;
+    if(!app.querySelector('.storage-error'))app.insertAdjacentHTML('afterbegin',storageNotice);
+  }
 }
 function button(text,action,cls='',data=''){return `<button class="button ${cls}" data-action="${action}" ${data}>${text}</button>`;}
 function formatDate(value){return new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}).format(new Date(value));}
 function sourceLinks(keys){return `<div class="source-links">${keys.map(key=>`<a href="${esc(sources[key].url)}" target="_blank" rel="noopener noreferrer">${esc(sources[key].title)}</a>`).join('')}</div>`;}
-function pageTitle(title,description){return `<div class="page-title"><div><h1>${title}</h1><p>${description}</p></div><span class="date-label">Satu langkah kecil setiap hari.</span></div>`;}
+function pageTitle(title,description){return `<div class="page-title"><h1>${title}</h1>${description?`<p>${description}</p>`:''}</div>`;}
+
+function sessionScope({exam,cumulative}){
+  return exam==='uas'&&cumulative?'UAS kumulatif':examLabels[exam]||exam;
+}
+
+function activeSessionSummary(){
+  const {active}=saved;
+  return `${esc(courseForSession(active).title)} · ${esc(sessionScope(active.config))} · ${esc(difficultyLabels[active.config.difficulty]||active.config.difficulty)} · ${Object.keys(active.answers).length}/${active.questions.length} dijawab`;
+}
+
 function navigate(next){
   if(next==='quiz'&&!saved.active)next='setup';
   if(next==='results'&&!saved.history.length)next='progress';
-  if(route==='quiz'&&next!=='quiz')stopQuizSound();
+  if(route==='quiz'&&next!=='quiz'){
+    stopQuizSound();
+  }
+  quizAnnouncement.textContent='';
   route=next;
   if(next==='flash'&&modeCourses.flash&&!flash)startFlash();
   if(location.hash.slice(1)!==next)history.pushState(null,'','#'+next);
@@ -97,20 +131,55 @@ function navigate(next){
   document.querySelector('#main')?.focus({preventScroll:true});
 }
 function toast(message){document.querySelector('.toast')?.remove();const node=document.createElement('div');node.className='toast';node.role='status';node.textContent=message;document.body.append(node);setTimeout(()=>node.remove(),3500);}
-function render(reaction=null){
+function render(){
   try{
     const isMode=['setup','study','flash'].includes(route);
-    const content=isMode&&!modeCourse(route)?coursePicker(route):(isMode?courseBar(route):'')+({home:homeView,setup:setupView,quiz:()=>quizView(reaction),results:resultsView,study:studyView,flash:flashView,progress:progressView,sources:sourcesView}[route]||homeView)();
-    app.innerHTML=`${storageError?'<div class="storage-error" role="status">Penyimpanan di browser tidak tersedia atau data lama tidak bisa dibaca. Kamu tetap bisa belajar selama halaman ini terbuka.</div>':''}<div class="shell"><aside class="sidebar"><a class="brand" href="#home" data-nav="home"><span class="brand-mark">${icon('book')}</span><span>Kawan Belajar<small>sedikit demi sedikit.</small></span></a><div class="nav-label">Ruang kecil untuk belajar</div><nav class="nav" aria-label="Navigasi utama">${[['home','home','Beranda'],['setup','pen','Latihan PPP'],['study','book','Ruang belajar'],['flash','cards','Flip card'],['progress','chart','Perkembanganku']].map(([id,mark,text])=>`<button data-nav="${id}" class="${route===id||(id==='setup'&&['quiz','results'].includes(route))?'active':''}" ${route===id?'aria-current="page"':''}>${icon(mark)}<span>${text}</span></button>`).join('')}</nav><div class="sidebar-note"><h3>Pelan-pelan juga sampai.</h3><p>Keliru satu soal? Itu petunjuk untuk tahu bagian mana yang perlu kamu pelajari lagi.</p></div><div class="sidebar-foot">Terinspirasi Chiikawa.<br>Ruang belajar penggemar.</div></aside><div class="main-wrap"><header class="topbar"><div class="breadcrumb"><span>Ruang belajarmu</span><span>/</span><strong>${labels[route]||'Beranda'}</strong></div><div class="mobile-brand">${icon('book')} Kawan Belajar</div><div class="top-actions"><span class="local-label">Progres di perangkat ini</span><button class="icon-button" data-nav="sources" aria-label="Buka sumber dan cakupan materi">${icon('info')}</button></div></header><main id="main" class="content" tabindex="-1">${content}<footer class="page-note"><span>Latihan psikologi berdasarkan RPS</span><a href="#sources" data-nav="sources">Sumber & cakupan materi</a></footer></main></div></div>`;
-    if(route==='study')document.querySelector('.article-tools')?.insertAdjacentHTML('beforebegin',`<div class="depth-notes">${(deepNotes[selectedTopic]||[]).map(([title,text])=>`<section class="concept"><h3>${esc(title)}</h3><p>${esc(text)}</p></section>`).join('')}</div>`);
-    if(celebration)showCelebration();
+    const content=isMode&&!modeCourse(route)?coursePicker(route):(isMode?courseBar(route):'')+({home:homeView,setup:setupView,quiz:quizView,results:resultsView,study:studyView,flash:flashView,progress:progressView,sources:sourcesView}[route]||homeView)();
+    const links=[['home','home','Beranda'],['setup','pen','Latihan'],['study','book','Bacaan'],['flash','cards','Flip card'],['progress','chart','Riwayat']];
+    const quiz=route==='quiz';
+    app.innerHTML=`
+      ${storageError?storageNotice:''}
+      <div class="shell${quiz?' focus-shell':''}">
+        ${quiz?'':`<aside class="sidebar">
+          <a class="brand" href="#home" data-nav="home"><span class="brand-mark">${icon('book')}</span>Kawan Belajar</a>
+          <nav class="nav" aria-label="Navigasi utama">
+            ${links.map(([id,mark,label])=>`<a href="#${id}" data-nav="${id}" ${route===id||id==='setup'&&route==='results'?'aria-current="page"':''}>${icon(mark)}<span>${label}</span></a>`).join('')}
+          </nav>
+          <a class="sidebar-source" href="#sources" data-nav="sources">${icon('info')} Sumber & cakupan</a>
+        </aside>`}
+        <div class="main-wrap">
+          <header class="topbar">
+            <a class="${quiz?'quiz-home':'mobile-brand'}" href="#home" data-nav="home">${icon(quiz?'home':'book')} ${quiz?'Beranda':'Kawan Belajar'}</a>
+            ${quiz?'<span class="local-label">Progres di browser ini</span>':`<span class="breadcrumb">${labels[route]||'Beranda'}</span><a class="icon-button top-source" href="#sources" data-nav="sources" aria-label="Buka sumber dan cakupan materi">${icon('info')}</a>`}
+          </header>
+          <main id="main" class="content" tabindex="-1">
+            ${content}
+            ${quiz?'':`<footer class="page-note"><span>Latihan psikologi berdasarkan RPS</span><a href="#sources" data-nav="sources">Sumber & cakupan materi</a></footer>`}
+          </main>
+        </div>
+      </div>`;
     music.setPage(route==='results'?(resultSession||saved.history.at(-1))?.id||null:null);
   }catch(error){console.error(error);app.innerHTML=`<main class="content"><h1>Ruang belajar belum bisa dibuka.</h1><p class="notice">Data atau tampilan mengalami masalah. Muat ulang halaman untuk mencoba lagi.</p>${button('Muat ulang halaman','reload','primary')}</main>`;}
 }
 
 function homeView(){
-  const latest=saved.history.at(-1);const totalAnswered=saved.history.reduce((sum,s)=>sum+evaluateSession(s).answered,0);
-  return `${pageTitle('Mau belajar apa hari ini?','Pilih materi, coba ingat sendiri, lalu pelajari yang belum kamu pahami.')}<section class="welcome"><div class="welcome-copy"><h2>Belajar ditemani.<br>Salah juga nggak apa-apa.</h2><p>Mulai dari beberapa soal. Chiikawa dan teman-teman menemani langkah kecilmu.</p>${button(saved.active?'Lanjutkan latihan':'Mulai latihan PPP',saved.active?'resume':'open-setup','primary')}</div><div class="welcome-art-wrap"><img class="welcome-art" src="./study-friends.png" alt="Chiikawa, Hachiware, dan Usagi belajar bersama dengan buku dan catatan." width="500" height="280"></div><span class="art-credit">Ilustrasi penggemar</span></section><div class="workspace"><section><div class="section-head"><h2>Rak mata kuliah</h2><p>${courses.length} mata kuliah tersedia</p></div><label class="searchbox">${icon('search')}<input type="search" id="course-search" value="${esc(courseSearch)}" placeholder="Cari mata kuliah atau teori…" aria-label="Cari mata kuliah atau teori"></label><div id="course-results">${courseResults()}</div><div class="reading-strip"><div><h3>Nggak harus langsung ngerjain soal.</h3><p>Baca konsep singkat dan contoh kasus di ruang belajar.</p></div>${button('Buka ruang belajar','open-study','link')}</div></section><aside class="right-column"><div class="aside-card"><h3>Langkah belajarmu</h3><div class="empty-progress">${totalAnswered||'0'}<span>soal dijawab</span></div><p class="progress-copy">${latest?'Ada hasil latihan yang bisa kamu tinjau.':'Belum ada sesi selesai.<br>Mulai dari 10 soal juga boleh.'}</p><div class="mini-stat"><span>Sesi selesai</span><strong>${saved.history.length}</strong></div><div class="mini-stat"><span>Streak terbaik</span><strong>${Math.max(0,...saved.history.map(s=>s.bestStreak))} benar</strong></div>${button('Lihat perkembanganku','open-progress','link wide')}</div><div class="aside-card tip"><div class="tip-heading">${icon('bulb')}<h3>Coba ingat dulu.</h3></div><p>Tutup materi sebelum menjawab. Setelah latihan, gunakan pembahasan untuk mengoreksi pemahamanmu.</p><a class="button link" href="${sources.retention.url}" target="_blank" rel="noopener noreferrer">Baca alasan di baliknya</a></div></aside></div>`;
+  const active=saved.active;
+  return `<section class="welcome">
+      <div class="welcome-copy">
+        <h1>${active?'Lanjut dari soal terakhir':'Mau belajar apa hari ini?'}</h1>
+        <p>${active?activeSessionSummary():'Pemanasan 10 soal atau persiapan UTS dan UAS. Pilih sesi yang cocok buat hari ini.'}</p>
+        <div class="welcome-actions">
+          ${button(active?'Lanjutkan latihan':'Pilih mata kuliah',active?'resume':'open-setup','primary')}
+          ${active?button('Pilih latihan lain','open-setup','link'):''}
+        </div>
+      </div>
+      <div class="welcome-art-wrap"><img class="welcome-art" src="./study-friends.webp" alt="Tiga teman belajar membuka buku bersama." width="768" height="512"><span class="art-credit">Ilustrasi penggemar Chiikawa</span></div>
+    </section>
+    <section>
+      <div class="section-head catalog-head"><h2>Mata kuliah</h2><label class="searchbox">${icon('search')}<input type="search" id="course-search" value="${esc(courseSearch)}" placeholder="Cari mata kuliah atau teori…" aria-label="Cari mata kuliah atau teori"></label></div>
+      <div class="course-picker-grid" id="course-results">${courseResults()}</div>
+    </section>
+    <section class="history-link reading-strip"><div><h2>Riwayat latihan</h2><p>${saved.history.length?`${saved.history.length} sesi tersimpan di browser ini.`:'Hasil sesi akan muncul di sini setelah latihan selesai.'}</p></div>${button('Buka riwayat','open-progress','')}</section>`;
 }
 function courseResults(){
   const query=courseSearch.toLowerCase().trim();
@@ -123,25 +192,98 @@ function courseResults(){
   return matches.map(course=>{
     const courseTopics=topicsFor(course.id);
     const cardCount=concepts.filter(c=>c.courseId===course.id).length;
-    return `<article class="course-panel"><div class="course-head"><div><div class="course-symbol">${icon('book')}</div><h3>${esc(course.title)}</h3></div><span class="tag">${icon('check')} RPS dipetakan</span></div><p class="description">${esc(course.description)}</p><div class="course-meta"><span>${icon('list')}${courseTopics.length} topik RPS</span><span>${icon('pen')}${questionsFor(course.id).length} soal</span><span>${icon('cards')}${cardCount} flip card</span></div><div class="course-bottom"><small>UTS, UAS, atau campuran. Kamu pilih.</small>${button('Pilih latihan','open-setup','primary',`data-course="${course.id}"`)}</div></article>`;
+    return `<article class="course-panel">
+      <div class="course-symbol">${icon('book')}</div>
+      <h3>${esc(course.title)}</h3>
+      <p class="description">${esc(course.description)}</p>
+      <div class="course-meta"><span>${courseTopics.length} topik</span><span>${questionsFor(course.id).length} soal</span><span>${cardCount} flip card</span></div>
+      <div class="course-bottom">
+        ${button('Pilih latihan','open-setup','course-action',`data-course="${course.id}" aria-label="Pilih latihan ${esc(course.title)}"`)}
+        ${button('Flip card','choose-course','link',`data-course="${course.id}" data-mode="flash" aria-label="Flip card ${esc(course.title)}"`)}
+        ${button('Bacaan','choose-course','link',`data-course="${course.id}" data-mode="study" aria-label="Bacaan ${esc(course.title)}"`)}
+      </div>
+    </article>`;
   }).join('');
 }
 
 function choiceGroup(name,values,current){return `<div class="choices">${values.map(([value,label,disabled=false])=>`<label class="choice"><input type="radio" name="${name}" value="${value}" ${String(current)===String(value)?'checked':''} ${disabled?'disabled':''}>${label}</label>`).join('')}</div>`;}
 function setupCounts(available){
+  const previous=config.count;
   const total=questionsFor(config.courseId).length;
   const choices=[10,25,50,100,200].filter(n=>n<=total);
   const enabled=choices.filter(n=>n<=available);
   if(available&&!enabled.length){choices.unshift(available);enabled.push(available);}
   if(!enabled.includes(config.count))config.count=enabled.filter(n=>n<=config.count).at(-1)??enabled[0]??0;
+  if(previous!==config.count)countAdjusted=true;
   return choices;
 }
+
+const presets=[
+  {id:'warmup',title:'Pemanasan',exam:'mix',difficulty:'easy',count:10,icon:'bulb',description:'Ingat lagi konsep dasar'},
+  {id:'uts',title:'Latihan UTS',exam:'uts',difficulty:'mix',count:100,icon:'book',description:'Materi pertemuan 1–7'},
+  {id:'uas',title:'Latihan UAS',exam:'uas',difficulty:'mix',count:100,icon:'pen',description:'Materi pertemuan 9–15'},
+];
+
+function presetConfig(preset){
+  return {...config,exam:preset.exam,difficulty:preset.difficulty,count:preset.count,topicId:null,cumulative:false};
+}
+
+function setupPresets(){
+  return `<fieldset class="preset-group">
+    <legend class="quiz-announcement">Tujuan latihan</legend>
+    ${presets.map(preset=>{
+      const candidate=presetConfig(preset);
+      const available=eligibleQuestions(candidate).length;
+      const count=Math.min(available,preset.count);
+      const selected=!config.topicId&&config.exam===candidate.exam&&config.difficulty===candidate.difficulty&&config.count===count&&(config.exam!=='uas'||!config.cumulative);
+      return `<label class="preset">
+        <input type="radio" name="preset" value="${preset.id}" ${selected?'checked':''} ${available?'':'disabled'}>
+        <span class="preset-print"><span class="preset-icon">${icon(preset.icon)}</span><span><strong>${preset.title}</strong><small>${preset.description}</small></span></span>
+        <span class="preset-count">${count} soal</span>
+      </label>`;
+    }).join('')}
+  </fieldset>`;
+}
+
 function setupView(){
   const course=getCourse(config.courseId);
-  const available=eligibleQuestions(config).length;
+  const eligible=eligibleQuestions(config);
+  const available=eligible.length;
   const choices=setupCounts(available);
   const topic=config.topicId?topics.find(t=>t.id===config.topicId):null;
-  return `${pageTitle('Atur sesi belajarmu.','Jawab dulu tanpa materi. Pembahasan dibuka setelah sesi selesai.')}<div class="setup-layout"><section class="panel setup-panel"><h2>${esc(topic?.title||course.title)}</h2>${topic?button('Kembali ke semua topik','all-topics','link'):''}${saved.active?`<div class="notice">Ada latihan yang belum selesai (${Object.keys(saved.active.answers).length}/${saved.active.questions.length} dijawab). ${button('Lanjutkan sesi itu','resume','link')}</div>`:''}<form id="setup-form"><fieldset class="field-group"><legend>Cakupan ujian</legend>${choiceGroup('exam',[['uts','UTS · minggu 1–7'],['uas','UAS · minggu 9–15'],['mix','Mix · semua materi']],config.exam)}</fieldset>${config.exam==='uas'?`<label class="checklabel"><input type="checkbox" name="cumulative" ${config.cumulative?'checked':''}><span>UAS kumulatif: ikutkan materi UTS juga.</span></label>`:''}<p class="field-help">${config.exam==='uas'?esc(course.syllabus.uas):config.exam==='uts'?esc(course.syllabus.uts):'Semua topik pertemuan 1–7 dan 9–15, tanpa minggu ujian.'}</p><fieldset class="field-group"><legend>Tingkat kesulitan</legend>${choiceGroup('difficulty',[['easy','Easy · konsep'],['medium','Medium · penerapan'],['hard','Hard · analisis'],['mix','Campuran']],config.difficulty)}</fieldset><fieldset class="field-group"><legend>Berapa soal dulu?</legend>${choiceGroup('count',choices.map(n=>[n,`${n} soal`,n>available]),config.count)}</fieldset><p class="field-help">${available} soal tersedia untuk pilihan ini.</p><div class="notice">${esc(course.syllabus.practice)}</div><button type="submit" class="button primary wide" ${available?'':'disabled'}>Mulai ${config.count} soal ${icon('arrow')}</button></form></section><aside class="aside-card"><h3>Sesi PPP ini berjalan begini</h3><p>Kerjakan tanpa membuka bahan. Pilih satu jawaban untuk langsung dinilai dan dikunci. Kamu juga bisa menandai atau melewati soal.</p><p>Indikator benar/salah muncul untuk streak, tetapi kunci lengkap dan alasan baru dibuka setelah sesi.</p><p>Di akhir, lihat akurasi per materi dan buka bacaan yang sesuai. Setelah itu, ulangi jawaban salah.</p><div class="mini-stat"><span>Progres</span><strong>di browser ini</strong></div><p>Kamu bisa meninggalkan sesi dan melanjutkannya di perangkat ini.</p></aside></div>`;
+  const eligibleTopics=new Set(eligible.map(q=>q.topicId));
+  const topicNames=topicsFor(course.id).filter(t=>eligibleTopics.has(t.id));
+  const examples=topicNames.length>3?topicNames.slice(1,3):topicNames.slice(0,2);
+  return `<div class="setup-layout">
+    ${pageTitle(topic?esc(topic.title):'Mau latihan yang mana?')}
+    ${topic?button('Kembali ke semua topik','all-topics','link'):''}
+    ${saved.active?`<div class="notice"><p>${activeSessionSummary()}</p>${button('Lanjutkan latihan','resume','link')}</div>`:''}
+    <form id="setup-form" class="setup-form">
+      ${topic?'':setupPresets()}
+      <details id="setup-options" class="setup-options" ${setupExpanded||topic?'open':''}>
+        <summary>Atur sendiri</summary>
+        <div class="setup-fields">
+          <fieldset class="field-group"><legend>Cakupan ujian</legend>
+            ${choiceGroup('exam',[['uts','UTS · minggu 1–7'],['uas','UAS · minggu 9–15'],['mix','Campuran · semua materi']],config.exam)}
+          </fieldset>
+          ${config.exam==='uas'?`<label class="checklabel"><input type="checkbox" name="cumulative" ${config.cumulative?'checked':''}><span>UAS kumulatif: ikutkan materi UTS juga.</span></label>`:''}
+          <fieldset class="field-group"><legend>Tingkat kesulitan</legend>
+            ${choiceGroup('difficulty',[['easy','Easy · konsep'],['medium','Medium · penerapan'],['hard','Hard · analisis'],['mix','Campuran']],config.difficulty)}
+          </fieldset>
+          <fieldset class="field-group"><legend>Jumlah soal</legend>
+            ${choiceGroup('count',choices.map(n=>[n,`${n} soal`,n>available]),config.count)}
+          </fieldset>
+        </div>
+      </details>
+      <section class="setup-preview" aria-label="Ringkasan latihan">
+        <p id="setup-summary" class="setup-summary"><strong>${sessionScope(config)} · ${difficultyLabels[config.difficulty]} · ${config.count} soal</strong>
+          <span>${available} soal tersedia.${countAdjusted?' Jumlah disesuaikan dengan stok.':''}</span></p>
+        ${examples.length?`<div class="preview-topics"><p>${topic?'Topik latihan':'Contoh topik di sesi ini'}</p><ul>${examples.map(t=>`<li>${esc(t.title)}</li>`).join('')}</ul></div>`:'<p class="field-help">Coba ubah tingkat atau cakupan untuk melihat soal yang tersedia.</p>'}
+        <button type="submit" class="button primary wide start-button" ${available?'':'disabled'}>${available?`Mulai ${config.count} soal`:'Belum ada soal'} ${icon('arrow')}</button>
+      </section>
+    </form>
+    <p class="subtle setup-note">Ketuk satu opsi untuk menjawab. Pembahasan lengkap dan kunci ada di evaluasi.</p>
+  </div>`;
 }
 
 function quizSoundContent(){
@@ -149,10 +291,53 @@ function quizSoundContent(){
 }
 
 function feedbackTitle(correct,milestone=0){
-  return correct?(milestone?`${milestone} benar beruntun!`:'Benar!'):'Belum tepat.';
+  if(!correct)return 'Belum tepat.';
+  if(milestone>=10)return `Horay, ${milestone} benar beruntun!`;
+  return milestone?`${milestone} benar beruntun!`:'Benar!';
 }
 
-function quizView(reaction){
+function answerFeedback(answer,milestone=0,motion=false){
+  const tone=answer.correct?'correct':'incorrect';
+  return `<div class="feedback feedback-${tone}${motion?' feedback-fresh':''}${milestone>=10?' feedback-milestone':''}">
+    <span class="feedback-icon">${icon(answer.correct?'check':'cross')}${motion&&milestone?'<span class="quiz-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>':''}</span>
+    <div><strong>${feedbackTitle(answer.correct,milestone)}</strong><span>Pembahasan ada di evaluasi.</span></div>
+  </div>`;
+}
+
+function mapView(){
+  const session=saved.active;
+  const questions=session.questions.map((item,index)=>({item,index,marked:session.marked.includes(item.id),done:Boolean(session.answers[item.id])}));
+  const items=questions.filter(item=>mapFilter==='all'||(mapFilter==='marked'?item.marked:!item.done));
+  return `<label class="map-filter">Tampilkan
+    <select data-map-filter>
+      <option value="all" ${mapFilter==='all'?'selected':''}>Semua soal</option>
+      <option value="unanswered" ${mapFilter==='unanswered'?'selected':''}>Belum dijawab</option>
+      <option value="marked" ${mapFilter==='marked'?'selected':''}>Ditandai</option>
+    </select>
+  </label>
+  <div class="question-map">
+    ${items.map(({index,marked,done})=>`<button data-question="${index}" class="${index===session.index?'current':''} ${done?'done':''} ${marked?'marked':''}" aria-label="Soal ${index+1}, ${done?'sudah dijawab':'belum dijawab'}${marked?', ditandai':''}" ${index===session.index?'aria-current="step"':''}>
+      ${index+1}${done?`<span class="map-check">${icon('check')}</span>`:''}${marked?`<span class="map-flag">${icon('flag')}</span>`:''}
+    </button>`).join('')||'<p class="map-empty">Tidak ada soal dengan status ini.</p>'}
+  </div>
+  <p class="map-key">${icon('check')} Dijawab ${icon('flag')} Ditandai</p>`;
+}
+
+function showQuestionMap(){
+  const dialog=document.createElement('dialog');
+  dialog.className='map-dialog';
+  dialog.setAttribute('aria-labelledby','map-title');
+  dialog.innerHTML=`<div class="dialog-head"><h2 id="map-title">Peta soal</h2>${button('Tutup','close-map','')}</div><div data-map-content>${mapView()}</div>`;
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>{
+    dialog.remove();
+    if(route==='quiz'&&document.activeElement===document.body)document.querySelector('[data-action="open-map"]')?.focus();
+  });
+  dialog.showModal();
+  dialog.querySelector('[aria-current="step"]')?.scrollIntoView({block:'nearest'});
+}
+
+function quizView(){
   const session=saved.active;
   if(!session)return setupView();
   const question=session.questions[session.index];
@@ -160,11 +345,9 @@ function quizView(reaction){
   const total=session.questions.length;
   const answered=Object.keys(session.answers).length;
   const topic=topics.find(t=>t.id===question.topicId);
-  const rank=session.config.exam.toUpperCase()+(session.config.exam==='uas'&&session.config.cumulative?' kumulatif':'');
+  const rank=sessionScope(session.config);
   const tone=answer?.correct?'correct':'incorrect';
   const resultIcon=answer?.correct?'check':'cross';
-  const motion=reaction?.motion;
-  const milestone=reaction?.milestone||0;
 
   const options=question.options.map((option,index)=>{
     const graded=answer?.selected===option;
@@ -175,68 +358,224 @@ function quizView(reaction){
     </button>`;
   }).join('');
 
-  const feedback=answer?`<div class="feedback feedback-${tone}${motion?' feedback-fresh':''}">
-    <span class="feedback-icon">${icon(resultIcon)}${motion&&milestone?`<span class="quiz-burst" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`:''}</span>
-    <div><strong>${feedbackTitle(answer.correct,milestone)}</strong><span>Kunci dan pembahasan dibuka di evaluasi.</span></div>
-  </div>`:'';
-
   return `<div class="session-top">
-    <div><h1 style="font-size:1.55rem">Latihan PPP</h1><div class="session-meta"><span>${esc(courseForSession(session).title)}</span><span>${rank}</span><span>${question.difficulty} · ${question.kind}</span></div></div>
-    <div class="session-controls">${supportsQuizSound?`<button class="button quiz-sound" data-action="quiz-sound" aria-label="Suara jawaban" aria-pressed="${quizSoundEnabled}">${quizSoundContent()}</button>`:''}${button('Akhiri sesi','confirm-finish')}</div>
+    <div><h1>${esc(courseForSession(session).title)}</h1><p class="session-meta">${esc(rank)} · ${esc(difficultyLabels[question.difficulty]||question.difficulty)} · ${esc(question.kind)}</p></div>
+    <div class="session-controls">${supportsQuizSound?`<button class="button quiz-sound" data-action="quiz-sound" aria-label="Suara jawaban" aria-pressed="${quizSoundEnabled}">${quizSoundContent()}</button>`:''}${button('Akhiri sesi','confirm-finish','link')}</div>
   </div>
   <div class="quiz-progress">
     <div class="quiz-progress-label"><span><strong>${answered}</strong> / ${total} dijawab</span><span class="quiz-streak${session.streak?' streak-active':''}">${icon('streak')}<span><strong>${session.streak}</strong> benar beruntun</span></span></div>
     <div class="progress-track quiz-progress-track" role="progressbar" aria-label="Soal dijawab" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${answered}">
-      <div class="quiz-progress-fill${motion?' quiz-progress-fresh':''}" style="--quiz-progress:${answered/total};--quiz-progress-from:${Math.max(0,answered-1)/total}"></div>
+      <div class="quiz-progress-fill" style="--quiz-progress:${answered/total}"></div>
     </div>
   </div>
   <div class="quiz-layout">
     <section class="panel question-panel">
-      <div class="section-head"><span class="subtle">Soal ${session.index+1} dari ${total}</span><span class="tag">${esc(topic.title)}</span></div>
+      <div class="question-context"><div><span class="question-position">Soal ${session.index+1} dari ${total}</span><span class="tag">${esc(topic.title)}</span></div>${button(icon('list')+'Peta soal','open-map','map-trigger','aria-haspopup="dialog"')}</div>
       <h2 id="question" tabindex="-1">${esc(question.prompt)}</h2>
       <div class="answers" role="group" aria-labelledby="question" aria-describedby="answer-instruction">
-        <p id="answer-instruction" class="subtle">${answer?'Jawaban terkunci.':'Pilihan langsung dikunci.'}</p>
-        ${options}
+        <p id="answer-instruction" class="subtle">${answer?'Jawaban terkunci.':'Ketuk satu opsi untuk menjawab.'}</p>
+        <div class="answer-options">${options}</div>
       </div>
-      ${feedback}
+      <div id="answer-feedback">${answer?answerFeedback(answer):''}</div>
       <div class="quiz-actions">
-        ${button(session.marked.includes(question.id)?'Ditandai':'Tandai dulu','mark',session.marked.includes(question.id)?'pink':'')}
-        ${answer?button(session.index===total-1?'Lihat evaluasi':'Soal berikutnya','next-question','primary'):''}
+        ${button(icon('flag')+(session.marked.includes(question.id)?'Ditandai':'Tandai'),'mark','mark-button',`aria-pressed="${session.marked.includes(question.id)}"`)}
+        ${button(session.index===total-1?'Lihat evaluasi':'Soal berikutnya','next-question','primary',answer?'':'hidden')}
       </div>
-      <div class="section-head" style="margin:18px 0 0">${button('Sebelumnya','previous-question','link',session.index===0?'disabled':'')}${button('Lewati sementara','skip-question','link',session.index===total-1?'disabled':'')}</div>
+      <div class="quiz-navigation">${button('Sebelumnya','previous-question','link',session.index===0?'disabled':'')}${button('Lewati sementara','skip-question','link',session.index===total-1?'disabled':'')}</div>
     </section>
     <aside class="quiz-aside"><div class="aside-card">
       <h3>Peta soal</h3>
-      <div class="question-map">${session.questions.map((item,index)=>`<button data-question="${index}" class="${index===session.index?'current':session.answers[item.id]?'done':''} ${session.marked.includes(item.id)?'marked':''}" aria-label="Soal ${index+1}, ${session.answers[item.id]?'sudah dijawab':'belum dijawab'}${session.marked.includes(item.id)?', ditandai':''}" ${index===session.index?'aria-current="step"':''}>${index+1}</button>`).join('')}</div>
-      <p style="font-size:.7rem">Biru: dijawab. Garis merah muda: ditandai.</p>
+      <div data-map-content>${mapView()}</div>
     </div></aside>
   </div>`;
 }
 
 function resultsView(){
-  const session=resultSession||saved.history.at(-1);if(!session)return progressView();const result=evaluateSession(session);
+  const session=resultSession||saved.history.at(-1);
+  if(!session)return progressView();
+  const result=evaluateSession(session);
+  const course=courseForSession(session);
+  const priority=result.weak[0];
   const reviewQuestions=session.questions.filter(q=>!reviewOnlyWrong||(session.answers[q.id]&&!session.answers[q.id].correct));
-  return `${pageTitle('Selesai. Sekarang kita pahami.','Hasil ini menunjukkan jawaban sesi ini, bukan ukuran kemampuanmu secara keseluruhan.')}<section class="result-banner"><div><p>${esc(courseForSession(session).title)}</p><div class="result-score">${result.accuracy??'Belum ada skor'}${result.accuracy!==null?'<small>%</small>':''}</div><p>${result.correct} benar dari ${result.answered} jawaban · ${result.unanswered} belum dijawab</p><p>${result.uniqueConcepts} konsep dilatih.</p></div><div class="result-metrics"><div><strong>${result.wrong}</strong><span>perlu ditinjau</span></div><div><strong>${session.bestStreak}</strong><span>streak terbaik</span></div><div><strong>${Math.ceil(session.activeSeconds/60)} mnt</strong><span>perkiraan waktu aktif</span></div></div></section><div class="result-layout"><section class="panel"><h2 style="font-size:1.2rem">Materi mana yang perlu diulang?</h2><p class="subtle" style="margin-top:7px">Persentase dihitung dari soal yang kamu jawab. Sampel kecil belum cukup untuk menyimpulkan penguasaan.</p>${result.byTopic.sort((a,b)=>(a.accuracy??101)-(b.accuracy??101)).map(t=>`<div class="topic-result"><div><h3>${esc(t.title)}</h3><p>${t.accuracy===null?'Belum ada jawaban':`${t.correct}/${t.answered} benar · ${t.accuracy}%`}${t.answered<5?' · sampel sedikit':''}${t.wrongConcepts.length?' · '+t.wrongConcepts.map(id=>concepts.find(c=>c.id===id)?.title).join(', '):''}</p><div class="progress-track"><div style="width:${t.accuracy??0}%"></div></div></div>${button('Pelajari materi','learn-topic','',`data-topic="${t.topicId}"`)}</div>`).join('')}</section><aside class="aside-card"><h3>Langkah berikutnya</h3><p>${result.weak.length?'Mulai dari '+esc(result.weak[0].title)+'. Baca konsep, lalu cek ingatan lewat flip card.':result.answered?'Coba jelaskan konsep dengan kata-katamu sendiri, lalu latih penerapan di kasus baru.':'Belum ada soal yang dijawab. Mulai lagi dengan sesi singkat.'}</p>${result.weak.length?button('Buka materi prioritas','learn-topic','primary wide',`data-topic="${result.weak[0].topicId}"`):button('Buka ruang belajar','open-study','primary wide')}${result.wrong?button(`Ulangi ${result.wrong} jawaban salah`,'retry','wide'):''}${button('Atur latihan baru','open-setup','link wide')}</aside></div><section class="panel" style="margin-top:25px"><div class="section-head"><h2 style="font-size:1.2rem">Pembahasan soal</h2>${button(reviewOnlyWrong?'Tampilkan semua':'Hanya yang salah','toggle-review')}</div>${reviewQuestions.map(q=>{const a=session.answers[q.id];return `<details class="review-item"><summary>${a?(a.correct?'Benar':'Perlu diulang'):'Belum dijawab'} · ${esc(concepts.find(c=>c.id===q.conceptId).title)} · ${q.kind}</summary><p>${esc(q.prompt)}</p><p class="${a?.correct?'correct-text':'incorrect-text'}">Jawabanmu: ${a?esc(a.selected):'belum dijawab'}</p><p class="correct-text">Jawaban tepat: ${esc(q.correct)}</p><p>${esc(q.explanation)}</p>${sourceLinks(q.sources)}${button('Baca konsep ini','learn-concept','link',`data-concept="${q.conceptId}"`)}</details>`;}).join('')||'<p class="subtle">Tidak ada jawaban salah pada sesi ini.</p>'}</section>`;
+  return `${pageTitle('Evaluasi latihan',`${esc(course.title)} · ${esc(sessionScope(session.config))} · ${esc(difficultyLabels[session.config.difficulty]||session.config.difficulty)}`)}
+    <section class="result-banner">
+      <div><p class="result-label">Akurasi sesi</p>
+        <div class="result-score${result.accuracy===null?' result-no-score':''}">${result.accuracy===null?'Belum ada skor':`${result.accuracy}<small>%</small>`}</div>
+        <p>${result.correct} benar dari ${result.answered} soal yang dijawab.</p>
+      </div>
+      <dl class="result-metrics">
+        <div><dt>Salah</dt><dd>${result.wrong}</dd></div>
+        <div><dt>Belum dijawab</dt><dd>${result.unanswered}</dd></div>
+        <div><dt>Benar beruntun terbaik</dt><dd>${session.bestStreak}</dd></div>
+      </dl>
+    </section>
+    <div class="result-layout">
+      <aside class="aside-card next-steps">
+        <h2>Langkah berikutnya</h2>
+        <p>${priority?`Coba baca ulang ${esc(priority.title)}, atau langsung ulangi jawaban yang keliru.`:result.answered?'Coba topik lain atau lanjutkan dengan flip card.':'Mulai lagi dengan sesi singkat.'}</p>
+        ${result.wrong?button(`Ulangi ${result.wrong} jawaban salah`,'retry','primary wide'):''}
+        ${priority?button('Buka materi prioritas','learn-topic','wide',`data-topic="${priority.topicId}"`):button('Buka ruang belajar','open-study',result.answered?'primary wide':'wide')}
+        ${button('Atur latihan baru','open-setup',result.answered?'link wide':'primary wide',`data-course="${course.id}"`)}
+      </aside>
+      <section class="panel topic-results">
+        <h2>Hasil per topik</h2>
+        <p class="subtle">Akurasi dihitung dari soal yang dijawab. Topik dengan kurang dari 5 jawaban diberi tanda sampel sedikit.</p>
+        ${result.byTopic.sort((a,b)=>(a.accuracy??101)-(b.accuracy??101)).map(t=>`<div class="topic-result">
+          <div><h3>${esc(t.title)}</h3><p>${t.accuracy===null?'Belum ada jawaban':`${t.correct}/${t.answered} benar · ${t.accuracy}%${t.answered<5?' · sampel sedikit':''}`}</p>
+            ${t.accuracy===null?'':`<div class="progress-track" aria-hidden="true"><div style="width:${t.accuracy}%"></div></div>`}
+          </div>${button('Baca materi','learn-topic','link',`data-topic="${t.topicId}" aria-label="Baca materi ${esc(t.title)}"`)}
+        </div>`).join('')}
+      </section>
+    </div>
+    <section class="panel review-panel">
+      <div class="section-head"><h2>Pembahasan soal</h2>${button(reviewOnlyWrong?'Tampilkan semua':'Hanya yang salah','toggle-review')}</div>
+      ${reviewQuestions.map(q=>{
+        const answer=session.answers[q.id];
+        const concept=concepts.find(c=>c.id===q.conceptId);
+        const status=answer?(answer.correct?'Benar':'Perlu diulang'):'Belum dijawab';
+        return `<details class="review-item"><summary>${status} · ${esc(concept?.title||q.kind)}</summary>
+          <p>${esc(q.prompt)}</p>
+          <p class="${answer?(answer.correct?'correct-text':'incorrect-text'):''}"><strong>Jawabanmu</strong> · ${answer?esc(answer.selected):'belum dijawab'}</p>
+          <p class="correct-text"><strong>Jawaban tepat</strong> · ${esc(q.correct)}</p>
+          <p>${esc(q.explanation)}</p>${sourceLinks(q.sources)}
+          ${concept?button('Baca konsep ini','learn-concept','link',`data-concept="${concept.id}"`):''}
+        </details>`;
+      }).join('')||'<p class="subtle">Tidak ada jawaban salah pada sesi ini.</p>'}
+    </section>`;
 }
 
 function filteredTopics(){const query=librarySearch.toLowerCase().trim();return topicsFor(modeCourses.study).filter(t=>(libraryExam==='mix'||t.exam===libraryExam)&&(!query||`${t.title} ${t.coverage.join(' ')} ${concepts.filter(c=>c.topicId===t.id).map(c=>c.title+' '+c.text).join(' ')}`.toLowerCase().includes(query)));}
-function studyView(topics=topicsFor(modeCourses.study)){
-  const filtered=filteredTopics();if(!filtered.some(t=>t.id===selectedTopic)&&filtered.length)selectedTopic=filtered[0].id;
-  const topic=topics.find(t=>t.id===selectedTopic);const cards=concepts.filter(c=>c.topicId===selectedTopic);
-  return `${pageTitle('Ruang belajar','Bacaan pendek, contoh yang dekat, dan sumber yang bisa kamu periksa.')}<div class="filter-bar"><label class="searchbox">${icon('search')}<input type="search" id="library-search" value="${esc(librarySearch)}" placeholder="Cari teori, tokoh, atau konsep…" aria-label="Cari materi"></label><select id="library-exam" aria-label="Filter materi ujian"><option value="mix" ${libraryExam==='mix'?'selected':''}>Semua materi</option><option value="uts" ${libraryExam==='uts'?'selected':''}>Materi UTS</option><option value="uas" ${libraryExam==='uas'?'selected':''}>Materi UAS (9–15)</option></select></div><div id="library-content">${filtered.length?`<div class="library-layout"><nav class="topic-list" aria-label="Daftar topik">${filtered.map(t=>`<button data-topic-select="${t.id}" class="${t.id===selectedTopic?'active':''}" ${t.id===selectedTopic?'aria-current="page"':''}><span class="topic-index">${String(t.week).padStart(2,'0')}</span><span>${esc(t.title)}<br><small>${t.exam.toUpperCase()} · ${t.items.length} konsep</small></span>${saved.read.includes(t.id)?icon('check'):''}</button>`).join('')}</nav><article class="panel article"><span class="subtle">Pertemuan ${topic.week} · ${topic.exam.toUpperCase()} · RPS${topic.pages?' halaman '+esc(topic.pages):''}</span><h2 style="margin-top:10px">${esc(topic.title)}</h2><p class="article-intro">${topic.intro}</p><p class="subtle">Cakupan RPS: ${topic.coverage.join(' · ')}</p>${cards.map(c=>`<section class="concept" id="${c.id}"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><p class="example"><strong>Contoh:</strong> ${esc(c.scenario)} ${esc(c.conclusion)}</p></section>`).join('')}<section class="concept"><h3>Baca lebih jauh</h3>${sourceLinks(topic.sources)}<p class="subtle">Ringkasan ditulis ulang untuk belajar. Contoh kasus dan soal adalah latihan yang disusun untuk web ini.</p></section><div class="article-tools">${button(saved.read.includes(topic.id)?'Sudah dibaca':'Tandai sudah dibaca','mark-read','',`data-topic="${topic.id}"`)}${button('Flip card topik ini','flash-topic','',`data-topic="${topic.id}"`)}${button('Latih topik ini','practice-topic','primary',`data-topic="${topic.id}"`)}</div></article></div>`:`<div class="empty"><h3>Konsepnya belum ketemu.</h3><p>Coba kata yang lebih singkat atau ubah filter ujian.</p>${button('Hapus pencarian','clear-library')}</div>`}</div>`;
+function studyView(){
+  return `${pageTitle('Ruang belajar','Baca konsep, lihat contoh, lalu coba latihan topik.')}
+    <div class="filter-bar">
+      <label class="searchbox">${icon('search')}<input type="search" id="library-search" value="${esc(librarySearch)}" placeholder="Cari teori, tokoh, atau konsep…" aria-label="Cari materi"></label>
+      <select id="library-exam" aria-label="Filter materi ujian">
+        <option value="mix" ${libraryExam==='mix'?'selected':''}>Semua materi</option>
+        <option value="uts" ${libraryExam==='uts'?'selected':''}>Materi UTS</option>
+        <option value="uas" ${libraryExam==='uas'?'selected':''}>Materi UAS (9–15)</option>
+      </select>
+    </div><div id="library-content">${studyContent()}</div>`;
+}
+
+function studyContent(){
+  const filtered=filteredTopics();
+  if(!filtered.length)return `<div class="empty"><h2>Konsep belum ketemu</h2><p>Coba kata yang lebih singkat atau ubah filter ujian.</p>${button('Hapus pencarian','clear-library')}</div>`;
+  if(!filtered.some(t=>t.id===selectedTopic))selectedTopic=filtered[0].id;
+  const topic=filtered.find(t=>t.id===selectedTopic);
+  const cards=concepts.filter(c=>c.topicId===selectedTopic);
+  return `<div class="library-layout">
+    <label class="mobile-topic">Topik<select id="library-topic">${filtered.map(t=>`<option value="${t.id}" ${t.id===selectedTopic?'selected':''}>${t.week}. ${esc(t.title)}</option>`).join('')}</select></label>
+    <nav class="topic-list" aria-label="Daftar topik">${filtered.map(t=>`<button data-topic-select="${t.id}" ${t.id===selectedTopic?'aria-current="page"':''}>
+      <span class="topic-index">${String(t.week).padStart(2,'0')}</span><span>${esc(t.title)}<br><small>${t.exam.toUpperCase()} · ${t.items.length} konsep</small></span>
+      ${saved.read.includes(t.id)?`<span class="read-icon" aria-label="Sudah dibaca">${icon('check')}</span>`:''}
+    </button>`).join('')}</nav>
+    <article class="panel article">
+      <span class="subtle">Pertemuan ${topic.week} · ${topic.exam.toUpperCase()} · RPS${topic.pages?' halaman '+esc(topic.pages):''}</span>
+      <h2>${esc(topic.title)}</h2><p class="article-intro">${esc(topic.intro)}</p>
+      <p class="subtle">Cakupan RPS · ${topic.coverage.map(esc).join(' · ')}</p>
+      ${cards.map(c=>`<section class="concept" id="${c.id}" tabindex="-1"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><p class="example"><strong>Contoh</strong> · ${esc(c.scenario)} ${esc(c.conclusion)}</p></section>`).join('')}
+      ${(deepNotes[topic.id]||[]).map(([title,body])=>`<section class="concept"><h3>${esc(title)}</h3><p>${esc(body)}</p></section>`).join('')}
+      <section class="concept"><h3>Baca lebih jauh</h3>${sourceLinks(topic.sources)}<p class="subtle">Ringkasan, contoh kasus, dan soal disusun untuk latihan.</p></section>
+      <div class="article-tools">
+        ${button(saved.read.includes(topic.id)?'Sudah dibaca':'Tandai sudah dibaca','mark-read','',`data-topic="${topic.id}" aria-pressed="${saved.read.includes(topic.id)}"`)}
+        ${button('Flip card topik ini','flash-topic','',`data-topic="${topic.id}"`)}
+        ${button('Latih topik ini','practice-topic','primary',`data-topic="${topic.id}"`)}
+      </div>
+    </article>
+  </div>`;
 }
 
 function startFlash(topicId=null,exam='mix',onlyUnknown=false,courseId=modeCourses.flash){
   const eligible=concepts.filter(c=>c.courseId===courseId&&(!topicId||c.topicId===topicId)&&(exam==='mix'||topics.find(t=>t.id===c.topicId).exam===exam)&&(!onlyUnknown||!saved.flashKnown.includes(c.id)));
   flash={cards:shuffle(eligible),index:0,flipped:false,known:0,again:[],topicId,exam,onlyUnknown,courseId,complete:false};
 }
-function flashView(topics=topicsFor(modeCourses.flash)){
+function flashView(){
   if(!flash)startFlash();
-  return `${pageTitle('Flip card','Coba jawab di kepala dulu. Balik kartunya, lalu nilai ingatanmu sendiri.')}<div class="filter-bar"><select id="flash-exam" aria-label="Cakupan flip card"><option value="mix" ${flash.exam==='mix'?'selected':''}>UTS + UAS</option><option value="uts" ${flash.exam==='uts'?'selected':''}>UTS</option><option value="uas" ${flash.exam==='uas'?'selected':''}>UAS (9–15)</option></select><select id="flash-topic" aria-label="Topik flip card"><option value="">Semua topik</option>${topics.filter(t=>flash.exam==='mix'||t.exam===flash.exam).map(t=>`<option value="${t.id}" ${flash.topicId===t.id?'selected':''}>${esc(t.title)}</option>`).join('')}</select><label class="checklabel" style="margin:0"><input type="checkbox" id="flash-unknown" ${flash.onlyUnknown?'checked':''}> Hanya yang belum ingat</label></div><div class="flash-container">${!flash.cards.length?`<div class="empty"><h3>Semua kartu pilihan ini sudah kamu tandai ingat.</h3><p>Tampilkan semua kartu untuk menguji lagi, atau pilih topik lain.</p>${button('Tampilkan semua kartu','flash-all','primary')}</div>`:flash.complete?`<div class="panel" style="text-align:center;padding:40px"><h2>Putaran kartunya selesai.</h2><p style="margin:20px 0">${flash.known} ditandai ingat · ${flash.again.length} perlu diulang.<br>Ini penilaian diri, bukan skor ujian.</p><div class="flash-controls">${flash.again.length?button('Ulang kartu yang belum ingat','flash-repeat','primary'):''}${button('Acak putaran baru','flash-restart')}</div></div>`:(()=>{const c=flash.cards[flash.index];const t=topics.find(t=>t.id===c.topicId);return `<div class="flash-status"><span>${flash.index+1} / ${flash.cards.length} kartu</span><span>${esc(t.title)}</span></div><button class="flashcard" data-action="flip" aria-label="${flash.flipped?'Tampilkan pertanyaan':'Balik untuk melihat jawaban'}" aria-pressed="${flash.flipped}"><span class="tag">${flash.flipped?'Jawaban':'Coba ingat'}</span>${flash.flipped?`<p>${esc(c.text)}</p><small>${esc(c.conclusion)}</small>`:`<h2>${esc(c.title)}</h2><small>Bagaimana kamu menjelaskan konsep ini?</small>`}<small style="margin-top:20px">Klik atau tekan Space untuk membalik</small></button><div class="flash-controls">${button('Belum ingat','flash-again','',!flash.flipped?'disabled':'')}${button('Sudah ingat','flash-known','primary',!flash.flipped?'disabled':'')}</div><div style="text-align:center;margin-top:18px">${button('Baca penjelasan lengkap','learn-concept','link',`data-concept="${c.id}"`)}</div>`;})()}</div>`;
+  const topic=topics.find(t=>t.id===flash.topicId);
+  return `${pageTitle('Flip card','Coba ingat konsepnya, balik kartunya, lalu nilai ingatanmu.')}
+    <section class="flash-filters" aria-label="Filter flip card">
+      <fieldset class="flash-exam">
+        <legend>Cakupan</legend>
+        <div class="exam-segments">${Object.entries({mix:'UTS + UAS',uts:'UTS',uas:'UAS'}).map(([value,label])=>`<label class="exam-segment">
+          <input class="quiz-announcement" type="radio" name="flash-exam" value="${value}" ${flash.exam===value?'checked':''}>
+          <span>${label}</span>
+        </label>`).join('')}</div>
+      </fieldset>
+      <div class="flash-topic-field">
+        <p id="flash-topic-label">Topik</p>
+        <button class="flash-topic-trigger" data-action="open-flash-topics" aria-haspopup="dialog" aria-labelledby="flash-topic-label flash-topic-name">
+          <span id="flash-topic-name">${esc(topic?.title||'Semua topik')}</span>${icon('chevron')}
+        </button>
+      </div>
+      <label class="checklabel flash-unknown"><input type="checkbox" id="flash-unknown" ${flash.onlyUnknown?'checked':''}> Hanya yang belum ingat</label>
+    </section>
+    <div class="flash-container">${flashCardView()}</div>`;
+}
+
+function showFlashTopics(){
+  const courseTopics=topicsFor(flash.courseId).filter(t=>flash.exam==='mix'||t.exam===flash.exam);
+  const options=[{id:'',title:'Semua topik'},...courseTopics];
+  const dialog=document.createElement('dialog');
+  dialog.className='flash-topic-dialog';
+  dialog.setAttribute('aria-labelledby','flash-topics-title');
+  dialog.innerHTML=`<div class="dialog-head"><h2 id="flash-topics-title">Pilih topik</h2>${button('Tutup','close-flash-topics','link')}</div>
+    <ul class="flash-topic-list">${options.map(option=>{
+      const current=(flash.topicId||'')===option.id;
+      return `<li><button data-action="select-flash-topic" data-topic="${option.id}" ${current?'aria-current="true"':''}>
+        <span>${esc(option.title)}${option.exam?`<small>${option.exam.toUpperCase()} · Pertemuan ${option.week}</small>`:''}</span>
+        ${current?icon('check'):''}
+      </button></li>`;
+    }).join('')}</ul>`;
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>{
+    dialog.remove();
+    if(route==='flash')app.querySelector('[data-action="open-flash-topics"]')?.focus({preventScroll:true});
+  });
+  dialog.showModal();
+  dialog.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+}
+
+function flashCardView(){
+  if(!flash.cards.length)return `<div class="empty"><h2>Semua kartu pilihan ini sudah kamu tandai ingat</h2><p>Kamu bisa mengulang semua kartu atau memilih topik lain.</p>${button('Tampilkan semua kartu','flash-all','primary')}</div>`;
+  if(flash.complete)return `<div class="panel flash-complete" tabindex="-1"><h2>Putaran kartu selesai</h2>
+    <p>${flash.known} ditandai ingat · ${flash.again.length} perlu diulang</p>
+    <p class="subtle">Hasil ini berdasarkan penilaian ingatanmu sendiri.</p>
+    <div class="flash-controls">${flash.again.length?button('Ulang kartu yang belum ingat','flash-repeat','primary'):''}${button('Acak putaran baru','flash-restart',flash.again.length?'':'primary')}</div>
+  </div>`;
+  const card=flash.cards[flash.index];
+  const topic=topics.find(t=>t.id===card.topicId);
+  return `<div class="flash-status"><strong>${flash.index+1} dari ${flash.cards.length} kartu</strong><span>${esc(topic.title)}</span></div>
+    <div class="progress-track" aria-hidden="true"><div style="width:${flash.index/flash.cards.length*100}%"></div></div>
+    <button class="flashcard${flash.flipped?' flashcard-back':''}" data-action="flip" aria-pressed="${flash.flipped}">
+      <span class="tag">${flash.flipped?'Jawaban':'Coba ingat'}</span>
+      <span class="flash-term">${esc(card.title)}</span>
+      ${flash.flipped?`<span class="flash-definition">${esc(card.text)}</span><span class="flash-example">${esc(card.conclusion)}</span>`:''}
+      <span class="flash-turn">${icon('cards')} ${flash.flipped?'Lihat sisi depan':'Balik kartu'}</span>
+    </button>
+    <div class="flash-controls">
+      ${button('Belum ingat','flash-again','',flash.flipped?'':'disabled')}
+      ${button('Sudah ingat','flash-known','primary',flash.flipped?'':'disabled')}
+    </div>
+    <div class="flash-reading">${button('Baca penjelasan lengkap','learn-concept','link',`data-concept="${card.id}"`)}</div>`;
 }
 
 function progressView(){
-  return `${pageTitle('Perkembanganku','Lihat hasil latihan yang tersimpan di browser ini.')}<section class="panel">${saved.history.length?`<h2 style="font-size:1.2rem">Riwayat sesi</h2>${[...saved.history].reverse().map(session=>{const r=evaluateSession(session);return `<div class="history-row"><div><h3>${esc(courseForSession(session).title)} · ${session.config.exam.toUpperCase()}${session.config.retry?' · ulang salah':''}</h3><p>${formatDate(session.finishedAt)} · ${session.config.difficulty} · ${r.answered}/${r.assigned} dijawab · ${r.uniqueConcepts} konsep</p></div><span class="history-score">${r.accuracy??'–'}${r.accuracy!==null?'%':''}</span>${button('Lihat evaluasi','history-result','',`data-session="${session.id}"`)}</div>`;}).join('')}<p class="subtle" style="margin-top:17px">Riwayat menyimpan maksimal 20 sesi terakhir. Tidak disinkronkan antarperangkat.</p>`:`<div class="empty"><h3>Belum ada sesi yang selesai.</h3><p>Setelah latihan, hasil per materi akan muncul di sini.</p>${button('Mulai 10 soal','quick-start','primary')}</div>`}</section><div class="reading-strip"><div><h3>${saved.read.length} topik ditandai sudah dibaca</h3><p>${saved.flashKnown.length} kartu ditandai ingat. Keduanya penilaian diri, bukan bukti penguasaan.</p></div>${button('Buka ruang belajar','open-study','link')}</div>${saved.history.length||saved.flashKnown.length||saved.read.length?button('Hapus progres perangkat ini','confirm-clear','link'):''}`;
+  return `${pageTitle('Riwayat latihan','Progres belajar tersimpan di browser ini.')}
+    <section class="panel history-panel">
+      ${saved.history.length?`<h2>Sesi terakhir</h2>${[...saved.history].reverse().map(session=>{
+        const result=evaluateSession(session);
+        return `<div class="history-row">
+          <div><h3>${esc(courseForSession(session).title)}</h3>
+            <p>${esc(sessionScope(session.config))} · ${esc(difficultyLabels[session.config.difficulty]||session.config.difficulty)}${session.config.retry?' · Ulang salah':''}</p>
+            <p>${result.answered}/${result.assigned} dijawab · ${formatDate(session.finishedAt)}</p>
+          </div>
+          <span class="history-score">${result.accuracy===null?'Belum ada skor':result.accuracy+'%'}</span>
+          ${button('Lihat evaluasi','history-result','',`data-session="${session.id}"`)}
+        </div>`;
+      }).join('')}<p class="subtle history-note">Menampilkan hingga 20 sesi terakhir.</p>`:`<div class="empty"><h2>Belum ada sesi selesai</h2><p>Hasil dan pembahasan muncul setelah latihan.</p>${button('Pilih latihan','open-setup','primary')}</div>`}
+    </section>
+    <section class="reading-strip"><div><h2>Catatan belajar</h2><p>${saved.read.length} topik ditandai dibaca · ${saved.flashKnown.length} kartu ditandai ingat</p></div>${button('Buka ruang belajar','open-study','link')}</section>
+    ${saved.history.length||saved.active||saved.flashKnown.length||saved.read.length?button('Hapus progres perangkat ini','confirm-clear','link'):''}`;
 }
 
 function sourcesView(){
@@ -252,8 +591,16 @@ function sourcesView(){
   return `${pageTitle('Sumber & cakupan','Peta materi dan referensi untuk setiap mata kuliah.')}${coverage}<section class="panel"><h2 style="font-size:1.2rem">Referensi yang dapat dibuka</h2>${references}<div class="source-row"><h3>Catatan tema</h3><p>Terinspirasi karakter Chiikawa karya Nagano. Ilustrasi penggemar dibuat untuk ruang belajar ini. Web ini tidak berafiliasi dengan penerbit atau pemilik seri.</p></div></section>`;
 }
 
-function startSession(){
-  try{saved.active=makeSession(config);persist();navigate('quiz');}catch(error){toast(error.message);}
+function startSession(sessionFactory=()=>makeSession(config)){
+  try{saved.active=sessionFactory();mapFilter='all';persist();navigate('quiz');}catch(error){toast(error.message);}
+}
+
+function replaceActiveSession(start){
+  if(saved.active){
+    showDialog('Mulai sesi baru?','Memulai sesi baru akan mengganti latihan yang sedang berlangsung.','Mulai sesi baru',start);
+    return;
+  }
+  start();
 }
 function goToQuestion(index){
   saved.active.index=index;
@@ -271,50 +618,125 @@ function answerQuestion(index,motion){
   const milestone=result.correct&&([3,5].includes(session.streak)||result.celebrate)?session.streak:0;
   if(quizSoundEnabled)void playQuizSound(milestone?'streak':result.correct?'correct':'incorrect');
   persist();
-  if(result.celebrate)celebration=session.streak;
-  render({milestone,motion});
-  if(!result.celebrate){
-    quizAnnouncement.textContent=`Soal ${session.index+1}. ${feedbackTitle(result.correct,milestone)}`;
-    document.querySelector('[data-action="next-question"]')?.focus();
-  }
+  const chosen=document.querySelector(`[data-answer="${index}"]`);
+  chosen.classList.add(result.correct?'correct':'incorrect');
+  chosen.insertAdjacentHTML('beforeend',`<span class="answer-result">${icon(result.correct?'check':'cross')}</span>`);
+  app.querySelectorAll('[data-answer]').forEach(option=>{option.disabled=true;});
+  document.getElementById('answer-instruction').textContent='Jawaban terkunci.';
+  document.getElementById('answer-feedback').innerHTML=answerFeedback(session.answers[question.id],milestone,motion);
+
+  const answered=Object.keys(session.answers).length;
+  const total=session.questions.length;
+  const track=app.querySelector('.quiz-progress-track');
+  const fill=track.firstElementChild;
+  track.setAttribute('aria-valuenow',String(answered));
+  fill.style.setProperty('--quiz-progress-from',(answered-1)/total);
+  fill.style.setProperty('--quiz-progress',answered/total);
+  fill.classList.toggle('quiz-progress-fresh',motion);
+  const label=app.querySelector('.quiz-progress-label');
+  label.querySelector('strong').textContent=answered;
+  const streak=label.querySelector('.quiz-streak');
+  streak.querySelector('strong').textContent=session.streak;
+  streak.classList.toggle('streak-active',session.streak>0);
+  refreshQuestionMap();
+
+  const next=app.querySelector('[data-action="next-question"]');
+  next.hidden=false;
+  next.focus({preventScroll:motion});
+  quizAnnouncement.textContent=`Soal ${session.index+1}. ${feedbackTitle(result.correct,milestone)}`;
+}
+
+function refreshQuestionMap(){
+  document.querySelectorAll('[data-map-content]').forEach(node=>{
+    const scrollTop=node.querySelector('.question-map')?.scrollTop??0;
+    node.innerHTML=mapView();
+    node.querySelector('.question-map').scrollTop=scrollTop;
+  });
 }
 function finishSession(){
   if(!saved.active)return;
   saved.active.complete=true;saved.active.finishedAt=Date.now();resultSession=saved.active;saved.history.push(saved.active);saved.history=saved.history.slice(-20);saved.active=null;persist();reviewOnlyWrong=true;navigate('results');
 }
 function showDialog(title,message,confirmLabel,onConfirm){
-  const dialog=document.createElement('dialog');dialog.innerHTML=`<h2>${esc(title)}</h2><p>${esc(message)}</p><div class="dialog-buttons"><button class="button" data-cancel>Batalkan</button><button class="button primary" data-confirm>${esc(confirmLabel)}</button></div>`;
+  const dialog=document.createElement('dialog');dialog.setAttribute('aria-labelledby','confirmation-title');dialog.innerHTML=`<h2 id="confirmation-title">${esc(title)}</h2><p>${esc(message)}</p><div class="dialog-buttons"><button class="button" data-cancel autofocus>${route==='quiz'?'Kembali ke latihan':'Batalkan'}</button><button class="button primary" data-confirm>${esc(confirmLabel)}</button></div>`;
   document.body.append(dialog);dialog.showModal();dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();dialog.querySelector('[data-confirm]').onclick=()=>{dialog.close();onConfirm();};dialog.addEventListener('close',()=>dialog.remove());
 }
 function requestFinish(){
   const remaining=saved.active.questions.length-Object.keys(saved.active.answers).length;
   if(remaining)showDialog('Akhiri sesi sekarang?',`${remaining} soal belum dijawab. Evaluasi hanya menghitung soal yang sudah kamu jawab. Kamu juga bisa melanjutkan sesi ini nanti.`, 'Akhiri & lihat evaluasi',finishSession);else finishSession();
 }
-function showCelebration(){
-  const previous=document.querySelector('.celebration');if(previous)previous.remove();
-  const node=document.createElement('div');node.className='celebration';node.innerHTML=`<div class="celebration-inner" role="dialog" aria-modal="true" aria-labelledby="celebrate-title"><img src="./study-friends.png" alt="Chiikawa dan teman-teman ikut merayakan." width="320" height="155"><h2 id="celebrate-title">Horay, ${celebration} beruntun!</h2><p>Kamu menjawab ${celebration} soal benar berturut-turut. Tarik napas sebentar, lalu lanjut.</p>${button('Lanjut latihan','close-celebration','primary')}</div>`;document.body.append(node);node.querySelector('button').focus();
-}
-function closeCelebration(){celebration=null;document.querySelector('.celebration')?.remove();document.querySelector('[data-action="next-question"]')?.focus();}
 function learnTopic(topicId,conceptId){const topic=topics.find(t=>t.id===topicId);if(!topic)return;modeCourses.study=topic.courseId;selectedTopic=topicId;libraryExam='mix';librarySearch='';navigate('study');if(conceptId)document.getElementById(conceptId)?.scrollIntoView({block:'start'});}
 
-app.addEventListener('submit',event=>{if(event.target.id==='setup-form'){event.preventDefault();if(saved.active)showDialog('Mulai sesi baru?','Sesi yang belum selesai akan diganti. Riwayat sesi yang sudah selesai tetap tersimpan.','Mulai sesi baru',startSession);else startSession();}});
+app.addEventListener('submit',event=>{
+  if(event.target.id!=='setup-form')return;
+  event.preventDefault();
+  replaceActiveSession(()=>startSession());
+});
+document.addEventListener('change',event=>{
+  if(!event.target.matches('[data-map-filter]'))return;
+  const container=event.target.closest('[data-map-content]');
+  mapFilter=event.target.value;
+  refreshQuestionMap();
+  container.querySelector('[data-map-filter]').focus({preventScroll:true});
+  container.querySelector('.question-map').scrollTop=0;
+});
 app.addEventListener('change',event=>{
   const input=event.target;
-  if(input.closest('#setup-form')){if(input.name==='cumulative')config.cumulative=input.checked;else if(input.name==='count')config.count=Number(input.value);else config[input.name]=input.value;if(input.name==='exam'&&config.topicId){const topic=topics.find(t=>t.id===config.topicId);if(input.value!=='mix'&&input.value!==topic.exam)config.topicId=null;}const name=input.name,value=input.value;render();document.querySelector(`[name="${name}"][value="${value}"]`)?.focus();}
+  if(input.closest('#setup-form')){
+    const {name,value}=input;
+    setupExpanded=document.getElementById('setup-options').open;
+    countAdjusted=false;
+    if(name==='preset'){
+      const preset=presets.find(item=>item.id===value);
+      config=presetConfig(preset);
+      config.count=Math.min(config.count,eligibleQuestions(config).length);
+    }else if(name==='cumulative')config.cumulative=input.checked;
+    else if(name==='count')config.count=Number(value);
+    else config[name]=value;
+    if(name==='exam'&&config.topicId){
+      const topic=topics.find(t=>t.id===config.topicId);
+      if(topic.exam!==value&&value!=='mix'&&!(value==='uas'&&config.cumulative))config.topicId=null;
+    }
+    render();
+    const target=name==='cumulative'?app.querySelector('[name="cumulative"]'):app.querySelector(`[name="${name}"][value="${value}"]`);
+    target?.focus({preventScroll:true});
+    quizAnnouncement.textContent=document.getElementById('setup-summary')?.textContent.trim()||'';
+  }
   if(input.id==='library-exam'){libraryExam=input.value;render();document.querySelector('#library-exam')?.focus();}
-  if(['flash-exam','flash-topic','flash-unknown'].includes(input.id)){const exam=document.querySelector('#flash-exam').value;let topicId=document.querySelector('#flash-topic').value||null;if(topicId&&exam!=='mix'&&topics.find(t=>t.id===topicId).exam!==exam)topicId=null;startFlash(topicId,exam,document.querySelector('#flash-unknown').checked);render();document.getElementById(input.id)?.focus();}
+  if(input.id==='library-topic'){
+    selectedTopic=input.value;
+    document.getElementById('library-content').innerHTML=studyContent();
+    document.getElementById('library-topic').focus({preventScroll:true});
+  }
+  if(input.name==='flash-exam'||input.id==='flash-unknown'){
+    const exam=input.name==='flash-exam'?input.value:flash.exam;
+    const topic=topics.find(t=>t.id===flash.topicId);
+    const topicId=topic&&(exam==='mix'||topic.exam===exam)?topic.id:null;
+    const onlyUnknown=input.id==='flash-unknown'?input.checked:flash.onlyUnknown;
+    startFlash(topicId,exam,onlyUnknown);
+    render();
+    const focused=input.id?'#flash-unknown':'[name="flash-exam"]:checked';
+    app.querySelector(focused)?.focus({preventScroll:true});
+  }
 });
 app.addEventListener('input',event=>{
   if(event.target.id==='picker-search'){const mode=event.target.dataset.mode;pickerSearch[mode]=event.target.value;document.querySelector('#picker-courses').innerHTML=coursePickerCards(mode);}
   if(event.target.id==='course-search'){courseSearch=event.target.value;document.querySelector('#course-results').innerHTML=courseResults();}
-  if(event.target.id==='library-search'){librarySearch=event.target.value;const start=event.target.selectionStart;render();const field=document.querySelector('#library-search');field.focus();field.setSelectionRange(start,start);}
+  if(event.target.id==='library-search'){
+    librarySearch=event.target.value;
+    document.getElementById('library-content').innerHTML=studyContent();
+  }
 });
 document.addEventListener('click',event=>{
   const target=event.target.closest('button,a');if(!target||target.disabled)return;
   if(target.dataset.nav){event.preventDefault();if(['setup','study','flash'].includes(target.dataset.nav))modeCourses[target.dataset.nav]=null;navigate(target.dataset.nav);return;}
   if(target.dataset.learnTopic){event.preventDefault();learnTopic(target.dataset.learnTopic);return;}
   if(target.dataset.topicSelect){selectedTopic=target.dataset.topicSelect;render();document.querySelector(`[data-topic-select="${selectedTopic}"]`)?.focus();return;}
-  if(target.dataset.question!==undefined&&saved.active){goToQuestion(Number(target.dataset.question));return;}
+  if(target.dataset.question!==undefined&&saved.active){
+    target.closest('dialog')?.close();
+    goToQuestion(Number(target.dataset.question));
+    return;
+  }
   if(target.dataset.answer!==undefined&&route==='quiz'&&saved.active){
     answerQuestion(Number(target.dataset.answer),event.detail>0);
     return;
@@ -328,11 +750,12 @@ document.addEventListener('click',event=>{
     case 'open-setup':config.topicId=null;if(target.dataset.course)chooseCourse(target.dataset.course,'setup');else{modeCourses.setup=null;navigate('setup');}break;
     case 'open-study':modeCourses.study=route==='results'?(resultSession||saved.history.at(-1))?.config.courseId||null:null;navigate('study');break;
     case 'open-progress':navigate('progress');break;
-    case 'resume':navigate('quiz');break;
+    case 'resume':mapFilter='all';navigate('quiz');break;
     case 'clear-search':courseSearch='';render();document.querySelector('#course-search').focus();break;
     case 'clear-library':librarySearch='';render();document.querySelector('#library-search').focus();break;
-    case 'all-topics':config.topicId=null;render();break;
-    case 'quick-start':config.count=10;modeCourses.setup=null;navigate('setup');break;
+    case 'all-topics':config.topicId=null;setupExpanded=true;render();document.getElementById('setup-options')?.querySelector('summary').focus();break;
+    case 'open-map':showQuestionMap();break;
+    case 'close-map':target.closest('dialog').close();break;
     case 'quiz-sound':
       quizSoundEnabled=!quizSoundEnabled;
       if(!quizSoundEnabled)stopQuizSound();
@@ -343,29 +766,57 @@ document.addEventListener('click',event=>{
     case 'next-question':if(saved.active.index===saved.active.questions.length-1)requestFinish();else goToQuestion(saved.active.index+1);break;
     case 'skip-question':goToQuestion(saved.active.index+1);break;
     case 'previous-question':goToQuestion(saved.active.index-1);break;
-    case 'mark':{const id=saved.active.questions[saved.active.index].id;saved.active.marked=saved.active.marked.includes(id)?saved.active.marked.filter(x=>x!==id):[...saved.active.marked,id];persist();render();document.querySelector('[data-action="mark"]')?.focus();break;}
+    case 'mark':{
+      const id=saved.active.questions[saved.active.index].id;
+      const marked=!saved.active.marked.includes(id);
+      saved.active.marked=marked?[...saved.active.marked,id]:saved.active.marked.filter(x=>x!==id);
+      persist();
+      target.setAttribute('aria-pressed',String(marked));
+      target.innerHTML=icon('flag')+(marked?'Ditandai':'Tandai');
+      refreshQuestionMap();
+      break;
+    }
     case 'confirm-finish':requestFinish();break;
-    case 'close-celebration':closeCelebration();break;
     case 'learn-topic':learnTopic(target.dataset.topic);break;
     case 'learn-concept':{const c=concepts.find(c=>c.id===target.dataset.concept);learnTopic(c.topicId,c.id);break;}
-    case 'practice-topic':{const topic=topics.find(t=>t.id===target.dataset.topic);modeCourses.setup=topic.courseId;config={...config,courseId:topic.courseId,exam:topic.exam,topicId:topic.id,count:10,difficulty:getCourse(topic.courseId).setup.difficulty,cumulative:false};navigate('setup');break;}
+    case 'practice-topic':{const topic=topics.find(t=>t.id===target.dataset.topic);modeCourses.setup=topic.courseId;config={...config,courseId:topic.courseId,exam:topic.exam,topicId:topic.id,count:10,difficulty:getCourse(topic.courseId).setup.difficulty,cumulative:false};countAdjusted=false;navigate('setup');break;}
     case 'flash-topic':{const topic=topics.find(t=>t.id===target.dataset.topic);modeCourses.flash=topic.courseId;startFlash(topic.id,'mix',false,topic.courseId);navigate('flash');break;}
-    case 'mark-read':{const id=target.dataset.topic;saved.read=saved.read.includes(id)?saved.read.filter(x=>x!==id):[...saved.read,id];persist();render();toast(saved.read.includes(id)?'Topik ditandai sudah dibaca.':'Tanda sudah dibaca dilepas.');break;}
-    case 'retry':try{saved.active=retrySession(resultSession||saved.history.at(-1));persist();navigate('quiz');}catch(error){toast(error.message);}break;
-    case 'toggle-review':reviewOnlyWrong=!reviewOnlyWrong;render();break;
+    case 'mark-read':{const id=target.dataset.topic;saved.read=saved.read.includes(id)?saved.read.filter(x=>x!==id):[...saved.read,id];persist();render();app.querySelector('[data-action="mark-read"]')?.focus();toast(saved.read.includes(id)?'Topik ditandai sudah dibaca.':'Tanda sudah dibaca dilepas.');break;}
+    case 'retry':replaceActiveSession(()=>startSession(()=>retrySession(resultSession||saved.history.at(-1))));break;
+    case 'toggle-review':reviewOnlyWrong=!reviewOnlyWrong;render();app.querySelector('[data-action="toggle-review"]')?.focus({preventScroll:true});break;
+    case 'open-flash-topics':showFlashTopics();break;
+    case 'close-flash-topics':target.closest('dialog').close();break;
+    case 'select-flash-topic':{
+      target.closest('dialog').close();
+      const topicId=target.dataset.topic||null;
+      if(topicId!==flash.topicId){
+        startFlash(topicId,flash.exam,flash.onlyUnknown);
+        render();
+      }
+      break;
+    }
     case 'history-result':{const session=saved.history.find(s=>s.id===target.dataset.session);resultSession=session;navigate('results');break;}
     case 'flip':flash.flipped=!flash.flipped;render();document.querySelector('.flashcard')?.focus();break;
-    case 'flash-known':case 'flash-again':{const c=flash.cards[flash.index];if(action==='flash-known'){flash.known++;if(!saved.flashKnown.includes(c.id))saved.flashKnown.push(c.id);}else{flash.again.push(c);saved.flashKnown=saved.flashKnown.filter(id=>id!==c.id);}persist();flash.index++;flash.flipped=false;if(flash.index>=flash.cards.length)flash.complete=true;render();document.querySelector('.flashcard')?.focus();break;}
+    case 'flash-known':case 'flash-again':{if(!flash.flipped||flash.complete)return;const c=flash.cards[flash.index];if(action==='flash-known'){flash.known++;if(!saved.flashKnown.includes(c.id))saved.flashKnown.push(c.id);}else{flash.again.push(c);saved.flashKnown=saved.flashKnown.filter(id=>id!==c.id);}persist();flash.index++;flash.flipped=false;if(flash.index>=flash.cards.length)flash.complete=true;render();document.querySelector('.flashcard, .flash-complete')?.focus();break;}
     case 'flash-repeat':flash={...flash,cards:shuffle(flash.again),again:[],index:0,flipped:false,known:0,complete:false};render();break;
     case 'flash-restart':startFlash(flash.topicId,flash.exam,flash.onlyUnknown);render();break;
     case 'flash-all':startFlash(flash.topicId,flash.exam,false);render();break;
     case 'confirm-clear':showDialog('Hapus progres perangkat ini?','Riwayat, sesi aktif, tanda bacaan, dan kartu yang kamu tandai ingat akan dihapus dari browser ini.','Hapus progres',()=>{saved={version:contentVersion,history:[],active:null,flashKnown:[],read:[]};flash=null;resultSession=null;persist();render();toast('Progres perangkat ini dihapus.');});break;
   }
 });
-window.addEventListener('popstate',()=>{route=location.hash.slice(1)||'home';if(route==='quiz'&&!saved.active)route='setup';if(route!=='quiz')stopQuizSound();render();});
+window.addEventListener('popstate',()=>{
+  const requested=location.hash.slice(1);
+  route=labels[requested]?requested:'home';
+  if(route==='quiz'&&!saved.active)route='setup';
+  if(route!=='quiz'){
+    document.querySelector('dialog.map-dialog[open]')?.close();
+    stopQuizSound();
+  }
+  if(route!=='flash')document.querySelector('dialog.flash-topic-dialog[open]')?.close();
+  render();
+});
 document.addEventListener('keydown',event=>{
-  if(celebration){if(event.key==='Escape'){event.preventDefault();closeCelebration();}if(event.key==='Tab'){event.preventDefault();document.querySelector('.celebration button')?.focus();}return;}
-  if(route==='flash'&&event.code==='Space'&&!['INPUT','SELECT','BUTTON','A'].includes(document.activeElement?.tagName)&&flash?.cards.length&&!flash.complete){event.preventDefault();flash.flipped=!flash.flipped;render();}
+  if(route==='flash'&&event.code==='Space'&&!event.repeat&&['BODY','MAIN'].includes(document.activeElement?.tagName)&&flash?.cards.length&&!flash.complete){event.preventDefault();flash.flipped=!flash.flipped;render();document.querySelector('.flashcard')?.focus();}
 });
 setInterval(()=>{if(route==='quiz'&&saved.active&&!document.hidden){saved.active.activeSeconds+=5;persist();}},5000);
 window.addEventListener('pagehide',persist);
