@@ -1,5 +1,6 @@
 import {concepts,topics} from './content.js';
 import {quizConcept,quizLanguageVersion,quizTasks} from './quiz-language.js';
+import {personalityQuestions} from './personality.js';
 
 export function shuffle(values,random=Math.random){
   const result=[...values];
@@ -7,7 +8,7 @@ export function shuffle(values,random=Math.random){
   return result;
 }
 
-const quizConcepts=concepts.map(quizConcept);
+const quizConcepts=concepts.filter(concept=>concept.courseId==='psikologi-pendidikan').map(quizConcept);
 export const bank=quizConcepts.flatMap(concept=>{
   const peers=quizConcepts.filter(c=>c.topicId===concept.topicId&&c.id!==concept.id).slice(0,3);
   const base={conceptId:concept.id,topicId:concept.topicId,courseId:concept.courseId,explanation:concept.text+' '+concept.conclusion,sources:concept.sources};
@@ -17,7 +18,7 @@ export const bank=quizConcepts.flatMap(concept=>{
     {...base,id:concept.id+'.analyze',difficulty:'hard',kind:'Analisis kasus',prompt:concept.scenario+' Apa kesimpulan yang paling tepat?',options:[concept.conclusion,...concept.distractors],correct:concept.conclusion},
     {...base,id:concept.id+'.evaluate',difficulty:'hard',kind:'Evaluasi argumen',prompt:concept.scenario+' Seseorang berkata: “'+concept.distractors[0]+'” Bagaimana kamu menilai pendapat itu?',options:[concept.conclusion,...concept.distractors.map((d,i)=>i===0?'Pendapat itu benar dan sesuai dengan kejadian di atas.':d)],correct:concept.conclusion},
   ];
-});
+}).concat(personalityQuestions);
 
 export function eligibleQuestions(config){
   const allowed=new Set(topics.filter(t=>t.courseId===(config.courseId||'psikologi-pendidikan')&&(config.exam==='mix'||(config.exam==='uas'&&config.cumulative)||t.exam===config.exam)).map(t=>t.id));

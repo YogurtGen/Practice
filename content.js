@@ -1,5 +1,8 @@
+import {personalityCourse,personalitySources,personalityTopics} from './personality.js';
+
 export const contentVersion = '2026-10-08.1';
 export const sources = {
+  ...personalitySources,
   learning:{title:'Seifert & Sutton · The learning process',org:'Buku ajar terbuka, SUNY',url:'https://educationalpsychology.pressbooks.sunycreate.cloud/chapter/the-learning-process/'},
   development:{title:'Seifert & Sutton · Student development',org:'Buku ajar terbuka, SUNY',url:'https://educationalpsychology.pressbooks.sunycreate.cloud/chapter/student-development/'},
   diversity:{title:'Seifert & Sutton · Student diversity',org:'Buku ajar terbuka, SUNY',url:'https://educationalpsychology.pressbooks.sunycreate.cloud/chapter/student-diversity/'},
@@ -172,21 +175,34 @@ const educationTopics = [
   ]},
 ];
 
-export const topics = educationTopics.map(topic=>({...topic,courseId:'psikologi-pendidikan'}));
+export const topics = [
+  ...educationTopics.map(topic=>({...topic,courseId:'psikologi-pendidikan'})),
+  ...personalityTopics,
+];
 
 export const concepts = topics.flatMap(topic => topic.items.map(row => ({
   id:`${topic.id}.${row[0]}`, topicId:topic.id, courseId:topic.courseId, title:row[1],
   text:row[2], scenario:row[3], conclusion:row[4], distractors:row.slice(5), sources:topic.sources,
 })));
 
-export const courses = [{id:'psikologi-pendidikan',title:'Psikologi Pendidikan',description:'Dari teori belajar sampai memahami kebutuhan siswa. Materi disusun mengikuti RPS semester 3, revisi 10 (2025).',topics:topics.filter(t=>t.courseId==='psikologi-pendidikan').map(t=>t.id)}];
-
 export const syllabusNotes = {
   uts:'Pertemuan 1–7, mengikuti tabel UTS pada halaman 7 RPS.',
   uas:'Pertemuan 9–15 sesuai tabel UAS halaman 11. Deskripsi penilaian halaman 12 menyebut seluruh materi. Aktifkan UAS kumulatif jika dosen menggunakan cakupan tersebut.',
-  practice:'Soal disusun untuk latihan dari konsep RPS dan sumber pendidikan. Ini bukan salinan soal ujian atau past paper resmi.',
+  practice:'Soal disusun dari konsep RPS dan sumber pendidikan. Beberapa varian melatih konsep yang sama lewat pengenalan, kasus, dan evaluasi argumen.',
   limits:'RPS menjadi peta cakupan, bukan buku teori lengkap. Ringkasan dan latihan melengkapi bahan dosen. Materi field-trip dan presentasi dilatih sebagai analisis kasus, bukan pengganti praktik lapangan.',
 };
+
+export const courses = [
+  {
+    id:'psikologi-pendidikan',
+    title:'Psikologi Pendidikan',
+    description:'Dari teori belajar sampai memahami kebutuhan siswa. Materi disusun mengikuti RPS semester 3, revisi 10 (2025).',
+    rps:'RPS 2025 revisi 10, kode 25P02687, semester 3, 3 SKS.',
+    syllabus:syllabusNotes,
+    setup:{exam:'uts',difficulty:'hard',count:25},
+  },
+  personalityCourse,
+].map(course=>({...course,topics:topics.filter(t=>t.courseId===course.id).map(t=>t.id)}));
 
 export const deepNotes = {
   pengantar:[['Dari teori ke keputusan kelas','Mulai dengan tujuan belajar dan bukti tentang kebutuhan siswa. Pilih strategi yang mekanismenya masuk akal, lalu periksa apakah siswa benar-benar bisa melakukan kemampuan yang dituju. Psikologi membantu menjelaskan proses; keputusan pendidikan juga perlu memperhatikan tujuan, nilai, dan konteks.'],['Tiga pertanyaan saat membaca kasus','Apa yang teramati? Penjelasan mana yang didukung data? Bantuan apa yang bisa diuji? Pisahkan kemampuan memahami konsep dari nilai satu tes dan dari kesan pribadi tentang siswa.']],
