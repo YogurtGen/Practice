@@ -1,3 +1,5 @@
+import {morePersonalityItems,morePersonalityQuestions} from './personality-practice.js';
+
 const courseId = 'teori-tes-kepribadian';
 
 export const personalityCourse = {
@@ -8,7 +10,7 @@ export const personalityCourse = {
   syllabus: {
     uts: 'Materi pertemuan 1–7, sebelum UTS pada pertemuan 8.',
     uas: 'Materi pertemuan 9–15, sebelum UAS pada pertemuan 16. Opsi kumulatif juga memasukkan materi UTS.',
-    practice: 'Setiap soal dilengkapi pembahasan. Contoh, respons, dan angka dalam kasus asesmen dibuat untuk latihan.',
+    practice: 'Easy menguji istilah dan definisi. Medium menerapkan konsep pada contoh. Hard meminta kamu menilai klaim berdasarkan kasus. Sejumlah soal memakai konsep atau kasus yang sama dari sudut berbeda.',
     limits: 'Pemetaan mengikuti urutan bahan kajian di tabel RPS. Baris teori behavioristik hingga MBTI dihitung sebagai pertemuan 3–6 karena tidak bernomor. Praktik administrasi dan skoring instrumen mengikuti manual edisi yang digunakan serta supervisi dosen.',
   },
   setup: {exam:'mix', difficulty:'mix', count:100},
@@ -16,6 +18,8 @@ export const personalityCourse = {
 
 export const personalitySources = {
   personalityDefinition:{title:'OpenStax · What Is Personality?',org:'Rice University, Psychology 2e',url:'https://openstax.org/books/psychology-2e/pages/11-1-what-is-personality'},
+  personalityDevelopment:{title:'Studi longitudinal · Stabilitas peringkat dan perubahan rerata',org:'Personality and Individual Differences',url:'https://pmc.ncbi.nlm.nih.gov/articles/PMC8375397/'},
+  personalityStatistics:{title:'OpenStax · Rumus skor z',org:'Rice University, Introductory Statistics 2e',url:'https://openstax.org/books/introductory-statistics-2e/pages/6-formula-review'},
   personalityFreud:{title:'OpenStax · Freud and the Psychodynamic Perspective',org:'Rice University, Psychology 2e',url:'https://openstax.org/books/psychology-2e/pages/11-2-freud-and-the-psychodynamic-perspective'},
   personalityNeo:{title:'OpenStax · Adler, Erikson, Jung, and Horney',org:'Rice University, Psychology 2e',url:'https://openstax.org/books/psychology-2e/pages/11-3-neo-freudians-adler-erikson-jung-and-horney'},
   personalityLearning:{title:'OpenStax · Learning Approaches',org:'Rice University, Psychology 2e',url:'https://openstax.org/books/psychology-2e/pages/11-4-learning-approaches'},
@@ -26,6 +30,7 @@ export const personalitySources = {
   personalityHimpsi:{title:'Kode Etik Psikologi Indonesia',org:'Himpunan Psikologi Indonesia',url:'https://himpsi.or.id/kode-etik'},
   personalityMbti:{title:'MBTI Facts · Tujuan dan batas penggunaan',org:'The Myers-Briggs Company',url:'https://www.themyersbriggs.com/en-us/support/mbti-facts'},
   personalityMbtiBasics:{title:'Dasar dan pasangan preferensi MBTI',org:'The Myers & Briggs Foundation',url:'https://www.myersbriggs.org/my-mbti-personality-type/the-mbti-preferences/'},
+  personalityMbtiBestFit:{title:'Meninjau tipe MBTI yang paling sesuai',org:'The Myers & Briggs Foundation',url:'https://www.myersbriggs.org/unique-features-of-myers-briggs/best-fit-type/'},
   personalityDisc:{title:'Everything DiSC Research Report',org:'Wiley, laporan teknis pengembang',url:'https://www.everythingdisc.com/EverythingDiSC/media/SiteFiles/Assets/History/Everything-DiSC-Research-Report.pdf'},
   personalityPapi:{title:'Personality and Preference Inventory (PAPI)',org:'Talogy, pengembang instrumen',url:'https://talogy.com/en-gb/talent-management-solutions/assessments/papi-personality-questionnaire/'},
   personalityCurve:{title:'Studi Delphi tentang Kraepelin dan Pauli',org:'Repositori Universitas Gadjah Mada',url:'https://etd.repository.ugm.ac.id/penelitian/detail/173702'},
@@ -46,7 +51,7 @@ const lessons = [
     id:'kepribadian-dasar', week:1, title:'Dasar teori dan tes kepribadian',
     intro:'Perilaku sesaat dipengaruhi situasi. Asesmen kepribadian memeriksa pola lewat bukti yang dikumpulkan untuk tujuan tertentu.',
     coverage:['Konsep dan aplikasi teori kepribadian','Konstruk dan operasionalisasi','Reliabilitas, validitas, dan norma'],
-    sources:['personalityDefinition','personalityTraits','personalityItc'],
+    sources:['personalityDefinition','personalityTraits','personalityDevelopment','personalityStatistics','personalityItc'],
     items:[
       ['trait-state','Sifat dan keadaan sesaat','Sifat (trait) adalah kecenderungan yang relatif konsisten, sedangkan keadaan (state) lebih terikat waktu dan situasi.','Seseorang tegang saat harus bicara di depan kelas, tetapi tenang dalam diskusi kecil.','Amati pola di beberapa kesempatan sebelum menyimpulkan kecenderungan.'],
       ['operasionalisasi','Operasionalisasi konstruk','Operasionalisasi menerjemahkan gagasan abstrak menjadi indikator yang dapat diamati atau diukur.','Peneliti mewakili keteraturan dengan beberapa perilaku perencanaan yang bisa dilaporkan.','Definisikan apa yang diukur sebelum menulis butir.'],
@@ -147,7 +152,7 @@ const lessons = [
     id:'kepribadian-mbti', week:6, title:'MBTI dan etika penggunaannya',
     intro:'MBTI mengelompokkan preferensi yang dilaporkan peserta. Mulai dengan memahami arti preferensi dan tujuan penggunaan yang dibolehkan.',
     coverage:['Empat pasangan preferensi MBTI','Administrasi dan umpan balik dalam simulasi','Batas penggunaan untuk seleksi dan diagnosis'],
-    sources:['personalityMbtiBasics','personalityMbti','personalityItc','personalityHimpsi'],
+    sources:['personalityMbtiBasics','personalityMbtiBestFit','personalityMbti','personalityItc','personalityHimpsi'],
     items:[
       ['preferensi','Pasangan preferensi MBTI','E–I berhubungan dengan arah perhatian, S–N dengan cara mengambil informasi, T–F dengan prioritas saat memutuskan, dan J–P dengan cara menghadapi dunia luar.','Seseorang mengutamakan contoh konkret ketika menerima informasi.','Dalam kerangka MBTI, contoh itu lebih dekat dengan Sensing.'],
       ['umpan-balik','Membahas hasil MBTI','Hasil membantu peserta mengeksplorasi preferensi. Gunakan contoh perilaku dan beri ruang bagi peserta untuk menilai apakah deskripsi tersebut sesuai.','Seorang peserta mengenali banyak bagian laporan, tetapi ragu pada salah satu huruf.','Diskusikan maknanya dan pengalaman yang relevan.'],
@@ -330,11 +335,12 @@ export const personalityTopics = lessons.map(({questions, ...topic}) => ({
   ...topic,
   courseId,
   exam: topic.week < 8 ? 'uts' : 'uas',
+  items: [...topic.items,...morePersonalityItems(topic.id)],
 }));
 
 const questionKinds = {easy:'Kenali konsep', medium:'Penerapan', hard:'Analisis kasus'};
 
-export const personalityQuestions = lessons.flatMap(topic => topic.questions.map(row => {
+export const personalityQuestions = lessons.flatMap(topic => [...topic.questions,...morePersonalityQuestions(topic.id)].map(row => {
   const [slug, concept, difficulty, prompt, correct, ...rest] = row;
   const [first, second, third, explanation] = rest;
   return {
