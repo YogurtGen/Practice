@@ -1,5 +1,7 @@
 # QA revamp Kawan Belajar
 
+Untuk menulis atau mengoreksi soal, ikuti [Panduan bank soal](PANDUAN-BANK-SOAL.md).
+
 Acuan sebelum perubahan: `8eb2a429f8b89febdd1e80e8592f1ffd12ff26bb`.
 
 | Area | Bukti pengujian lokal |
