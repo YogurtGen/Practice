@@ -1,9 +1,9 @@
 import {topics,concepts,courses,sources,contentVersion,deepNotes} from './content.js';
 import {bank,eligibleQuestions,makeSession,submitAnswer,evaluateSession,retrySession,shuffle} from './engine.js';
 import {EvaluationMusic} from './evaluation-music.js';
-import {supportsQuizSound,playQuizSound,stopQuizSound} from './quiz-sound.js';
-import {chooseReaction,defaultReaction,startRemedial,prepareRemedialQuestion,answerRemedial} from './quiz-session.js';
-import {reactions} from './quiz-reactions.js';
+import {supportsQuizSound,playQuizSound,stopQuizSound} from './quiz-sound.js?v=20261204.2';
+import {chooseReaction,defaultReaction,startRemedial,prepareRemedialQuestion,answerRemedial} from './quiz-session.js?v=20261204.2';
+import {reactions} from './quiz-reactions.js?v=20261204.2';
 
 const icons={
  book:'<path d="M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z"/><path d="M12 6v15"/>',
