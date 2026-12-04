@@ -1,6 +1,6 @@
-import {concepts,topics} from './content.js';
-import {quizConcept,quizLanguageVersion,quizTasks} from './quiz-language.js';
-import {personalityQuestions} from './personality.js';
+import {concepts,topics} from './content.js?v=20261204.4';
+import {quizConcept,quizLanguageVersion,quizTasks} from './quiz-language.js?v=20261204.4';
+import {personalityQuestions} from './personality.js?v=20261204.4';
 
 export function shuffle(values,random=Math.random){
   const result=[...values];

@@ -1,8 +1,8 @@
-import {topics,concepts,courses,sources,contentVersion,deepNotes} from './content.js';
-import {bank,eligibleQuestions,makeSession,submitAnswer,evaluateSession,retrySession,shuffle} from './engine.js';
+import {topics,concepts,courses,sources,contentVersion,deepNotes} from './content.js?v=20261204.4';
+import {bank,eligibleQuestions,makeSession,submitAnswer,evaluateSession,retrySession,shuffle} from './engine.js?v=20261204.4';
 import {EvaluationMusic} from './evaluation-music.js';
 import {supportsQuizSound,playQuizSound,stopQuizSound} from './quiz-sound.js?v=20261204.2';
-import {chooseReaction,defaultReaction,startRemedial,prepareRemedialQuestion,answerRemedial} from './quiz-session.js?v=20261204.2';
+import {chooseReaction,defaultReaction,startRemedial,prepareRemedialQuestion,answerRemedial} from './quiz-session.js?v=20261204.4';
 import {reactions} from './quiz-reactions.js?v=20261204.2';
 
 const icons={

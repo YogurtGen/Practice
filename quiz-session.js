@@ -1,4 +1,4 @@
-import {shuffle} from './engine.js';
+import {shuffle} from './engine.js?v=20261204.4';
 import {reactions} from './quiz-reactions.js?v=20261204.2';
 
 const speakers={
