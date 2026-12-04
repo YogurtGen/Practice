@@ -2,9 +2,11 @@ const AudioEngine=globalThis.AudioContext||globalThis.webkitAudioContext;
 export const supportsQuizSound=Boolean(AudioEngine);
 
 const cues={
-  correct:{notes:[659.25,880],spacing:.06,length:.14,level:.06},
-  incorrect:{notes:[392,349.23],spacing:.055,length:.10,level:.035},
+  correct:{notes:[587,784],spacing:.065,length:.12,level:.05},
+  incorrect:{notes:[392,349],spacing:.058,length:.095,level:.03},
   streak:{notes:[523.25,659.25,783.99,1046.50],spacing:.052,length:.15,level:.055},
+  repaired:{notes:[523,659,880],spacing:.06,length:.125,level:.052},
+  complete:{notes:[523,698,784,1047],spacing:.074,length:.14,level:.052},
 };
 
 let context;
@@ -43,7 +45,7 @@ export async function playQuizSound(outcome){
       oscillator.connect(envelope);
       envelope.connect(output);
       envelope.gain.setValueAtTime(0,at);
-      envelope.gain.linearRampToValueAtTime(1,at+.012);
+      envelope.gain.linearRampToValueAtTime(1,at+.01);
       envelope.gain.exponentialRampToValueAtTime(.001,at+cue.length);
       oscillator.onended=()=>{
         oscillator.disconnect();

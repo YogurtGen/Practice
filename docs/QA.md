@@ -14,3 +14,20 @@ Acuan sebelum perubahan: `8eb2a429f8b89febdd1e80e8592f1ffd12ff26bb`.
 | Mesin dan audio | 23 tes mesin, bank soal, musik dan cue lulus. Perubahan aplikasi mempertahankan key penyimpanan dan versi konten. |
 
 Pengujian ini memakai emulasi layar sentuh, profil dengan gerak terbatas, dan aktivasi keyboard. Safari iOS di perangkat fisik, pembaca layar, pengukuran Web Vitals lapangan dan riset minat pengguna masih perlu diverifikasi.
+
+## Remidi, karakter, dan flip card
+
+| Uji | Hasil di Chromium pada Windows |
+| --- | --- |
+| Putaran 10 soal di 320, 390, dan 1280 px | Nomor 4 dan 7 dijawab salah. Pilihan dan kunci tampil bersamaan. Remidi mengulang 4, 7, lalu 4. Hasil mencatat 80/100, 2 dari 2 diperbaiki, dan tiga percobaan remidi. |
+| Lanjutkan sesi | Reload mempertahankan pilihan, urutan opsi, antrean dan balon, termasuk sesaat sebelum **Lihat hasil**. Jeda dari remidi membuka kembali percobaan yang sama. Riwayat menyimpan satu hasil. |
+| Variasi respons | Empat karakter memiliki 72 respons dengan 24 potret. Tes unit memeriksa cakupan peristiwa, penggunaan ulang dan pilihan yang tersimpan. |
+| Flip card | Tap, Enter dan Space. Matriks transformasi mencapai posisi tepi selama putaran 320 ms. Penilaian terkunci saat bergerak. Mode kurangi gerakan memperlihatkan sisi belakang seketika. |
+| Regresi | Navigasi pada lima lebar 320–1280 px, sesi 100 soal, enam kombinasi UTS/UAS × Easy/Medium/Hard, snapshot dan skor lama, 0 jawaban, materi, peta soal, penyimpanan yang ditolak, dan aset dari subpath `/Practice/`. |
+| Audio | Lima cue Web Audio diuji lewat frekuensi yang dijadwalkan browser. Uji tambahan mencakup mute saat audio mulai dan browser tanpa Web Audio. Uji speaker fisik masih terbuka. |
+
+### Referensi audio
+
+Seruan **Usagi “Yaha!”** cocok sebagai rujukan untuk streak. Untuk benar dan salah, gunakan PV resmi sebagai rujukan karakter lalu coba efek konfirmasi cerah dan koreksi lembut. Untuk selesai, bandingkan nuansa tema **Hitorigotsu** dengan energi **Pajama Parties no Uta**. [Profil resmi Usagi](https://www.chiikawaofficial.com/characters/) · [PV resmi Chiikawa](https://www.youtube.com/watch?v=TET5lDDhetM) · [Hitorigotsu](https://www.youtube.com/watch?v=ubU3yoL9I2s) · [Pony Canyon](https://news.ponycanyon.co.jp/2024/02/95307)
+
+Cue yang dipakai di kuis disintesis dengan Web Audio. Benar memakai dua nada naik, salah dua nada turun dengan volume rendah, streak empat nada cepat, perbaikan tiga nada naik, dan selesai empat nada dengan jarak lebih panjang. Paket terpisah berlisensi CC0 tersedia untuk pembanding. [Kenney Interface Sounds](https://kenney.nl/assets/interface-sounds) · [Kenney Music Jingles](https://kenney.nl/assets/music-jingles)
