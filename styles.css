@@ -45,8 +45,8 @@ h3 { font-size: 1.08rem; font-weight: 850; }
 svg { width: 20px; height: 20px; flex: none; vertical-align: middle; }
 img { max-width: 100%; }
 .subtle, .description, .field-help { color: var(--muted); font-size: .875rem; }
-.skip-link { position: fixed; left: 12px; top: -100px; z-index: 50; padding: 12px 18px; background: var(--surface); }
-.skip-link:focus { top: 12px; }
+.skip-link { position: fixed; left: 12px; top: 12px; z-index: 50; padding: 12px 18px; background: var(--surface); clip-path: inset(50%); }
+.skip-link:focus { clip-path: none; }
 .boot { padding: 36px; }
 .quiz-announcement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -234,7 +234,8 @@ select { min-width: 0; max-width: 100%; min-height: 44px; padding: 6px 10px; bac
 .answer:not(:disabled):not(:focus-visible):active { transform: translateY(1px); }
 .answer-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .answer-letter { width: 29px; height: 29px; display: grid; place-items: center; flex: none; font-weight: 700; font-size: .875rem; border: 1px solid var(--control); border-radius: 6px; }
-.answer-result { display: grid; place-items: center; width: 20px; }
+.answer-result { display: flex; flex: 0 1 108px; gap: 4px; align-items: center; font-size: .75rem; font-weight: 750; }
+.answer-result svg { flex: none; width: 18px; height: 18px; }
 .answer:not(:has(.answer-result))::after { content: ""; flex: 0 0 20px; }
 .answer:disabled:not(.correct,.incorrect) { color: var(--muted); background: var(--paper); }
 .answer.correct, .feedback-correct { background: var(--green-light); color: var(--green); border-color: var(--green); }
@@ -246,6 +247,16 @@ select { min-width: 0; max-width: 100%; min-height: 44px; padding: 6px 10px; bac
 .feedback-milestone .feedback-icon { background: var(--gold-light); color: var(--gold); }
 .feedback-correct.feedback-fresh .feedback-icon { animation: answer-stamp 160ms var(--ease); }
 .feedback-incorrect.feedback-fresh .feedback-icon { animation: answer-fade 120ms var(--ease); }
+.character-reaction { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.character-portrait { flex: none; width: clamp(48px, 8vw, 64px); aspect-ratio: 1; background: var(--portrait) var(--expression-x) var(--expression-y) / 300% 200% no-repeat; }
+.portrait-chiikawa { --portrait: url("./avatars/chiikawa.webp"); }
+.portrait-hachiware { --portrait: url("./avatars/hachiware.webp"); }
+.portrait-usagi { --portrait: url("./avatars/usagi.webp"); }
+.portrait-rakko { --portrait: url("./avatars/rakko.webp"); }
+.character-bubble { position: relative; min-width: 0; margin: 0; padding: 7px 11px; border: 1px solid var(--control); border-radius: 10px; background: var(--surface); font-size: .875rem; }
+.character-bubble strong { display: block; color: var(--blue); font-size: .75rem; }
+.character-bubble::before { content: ""; position: absolute; top: calc(50% - 4px); left: -5px; width: 8px; height: 8px; transform: rotate(45deg); background: var(--surface); border-left: 1px solid var(--control); border-bottom: 1px solid var(--control); }
+.remedial-result { padding: 10px 14px; background: var(--green-light); color: var(--green); border-radius: 9px; }
 .quiz-burst { position: absolute; inset: 50%; pointer-events: none; }
 .quiz-burst i { position: absolute; width: 6px; height: 6px; border-radius: 2px; opacity: 0; background: var(--blue); animation: quiz-spark 240ms var(--ease); }
 .quiz-burst i:nth-child(1) { --x: -22px; --y: -20px; }
@@ -373,10 +384,26 @@ select { min-width: 0; max-width: 100%; min-height: 44px; padding: 6px 10px; bac
 .flash-container { max-width: 660px; margin: 24px auto 0; }
 .flash-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; color: var(--muted); font-size: .875rem; }
 .flash-status strong { color: var(--blue); }
-.flashcard { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; width: 100%; min-height: 275px; margin: 14px 0; padding: clamp(18px,4vw,36px); background: var(--blue-light); color: var(--ink); border: 1px solid var(--control); border-bottom: 4px solid var(--blue); border-radius: var(--panel-radius); text-align: left; }
-.flashcard:hover { background: #dbeaf0; }
+.flashcard { display: block; width: 100%; margin: 14px 0; padding: 0; border: 0; border-radius: var(--panel-radius); background: transparent; color: var(--ink); perspective: 1000px; text-align: left; }
+.flash-inner { display: grid; transform: rotateY(0deg); transform-style: preserve-3d; transition: transform 320ms cubic-bezier(.22,.65,.25,1); }
+.flashcard[data-back="true"] .flash-inner { transform: rotateY(180deg); }
+.flash-face { grid-area: 1 / 1; min-width: 0; min-height: 275px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: clamp(18px,4vw,36px); border: 1px solid var(--control); border-bottom: 4px solid var(--blue); border-radius: var(--panel-radius); overflow-wrap: anywhere; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.flash-front { background: var(--blue-light); }
+.flashcard:hover .flash-front { background: #dbeaf0; }
+.flash-back { transform: rotateY(180deg); background: var(--surface); }
 .flashcard .tag { background: var(--surface); }
-.flashcard-back, .flashcard-back:hover { background: var(--surface); }
+@supports not ((transform-style: preserve-3d) and (backface-visibility: hidden)) {
+  .flashcard .flash-inner, .flashcard[data-back="true"] .flash-inner, .flash-back { transform: none; transition: none; }
+  .flash-face[aria-hidden="true"] { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flashcard .flash-inner, .flashcard[data-back="true"] .flash-inner, .flash-back { transform: none; transition: none; }
+  .flash-face[aria-hidden="true"] { visibility: hidden; }
+}
+@media (max-width: 475px) {
+  .answer:has(.answer-result) { display: grid; grid-template-columns: 29px minmax(0,1fr); }
+  .answer-result { grid-column: 2; }
+}
 .flash-term { font: 900 clamp(1.5rem,3vw,2rem)/1.2 var(--heading); color: var(--blue); }
 .flash-definition { font-size: 1.05rem; line-height: 1.6; }
 .flash-example { color: var(--muted); font-size: .875rem; }
