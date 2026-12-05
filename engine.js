@@ -1,6 +1,6 @@
-import {concepts,topics} from './content.js?v=20261204.4';
-import {quizConcept,quizLanguageVersion,quizTasks} from './quiz-language.js?v=20261204.4';
-import {personalityQuestions} from './personality.js?v=20261204.4';
+import {concepts,topics,topicMatchesExam} from './content.js?v=20261205.1';
+import {quizConcept,quizLanguageVersion,quizTasks} from './quiz-language.js?v=20261205.1';
+import {personalityQuestions} from './personality.js?v=20261205.1';
 
 export function shuffle(values,random=Math.random){
   const result=[...values];
@@ -21,8 +21,10 @@ export const bank=quizConcepts.flatMap(concept=>{
 }).concat(personalityQuestions);
 
 export function eligibleQuestions(config){
-  const allowed=new Set(topics.filter(t=>t.courseId===(config.courseId||'psikologi-pendidikan')&&(config.exam==='mix'||(config.exam==='uas'&&config.cumulative)||t.exam===config.exam)).map(t=>t.id));
-  return bank.filter(q=>q.courseId===(config.courseId||'psikologi-pendidikan')&&allowed.has(q.topicId)&&(!config.topicId||q.topicId===config.topicId)&&(config.difficulty==='mix'||q.difficulty===config.difficulty));
+  const courseId=config.courseId||'psikologi-pendidikan';
+  const exam=config.exam==='uas'&&config.cumulative?'mix':config.exam;
+  const allowed=new Set(topics.filter(t=>t.courseId===courseId&&topicMatchesExam(t,exam)).map(t=>t.id));
+  return bank.filter(q=>q.courseId===courseId&&allowed.has(q.topicId)&&(!config.topicId||q.topicId===config.topicId)&&(config.difficulty==='mix'||q.difficulty===config.difficulty));
 }
 
 export function makeSession(config,random=Math.random){

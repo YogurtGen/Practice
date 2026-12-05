@@ -1,5 +1,5 @@
-import {utsUnits} from './personality-uts.js?v=20261204.4';
-import {uasUnits} from './personality-uas.js?v=20261204.4';
+import {utsUnits} from './personality-uts.js?v=20261205.1';
+import {uasUnits} from './personality-uas.js?v=20261205.1';
 
 const unitsByTopic = {...utsUnits,...uasUnits};
 const judgments = [

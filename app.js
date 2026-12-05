@@ -1,8 +1,8 @@
-import {topics,concepts,courses,sources,contentVersion,deepNotes} from './content.js?v=20261204.4';
-import {bank,eligibleQuestions,makeSession,submitAnswer,evaluateSession,retrySession,shuffle} from './engine.js?v=20261204.4';
+import {topics,concepts,courses,sources,contentVersion,deepNotes,topicMatchesExam} from './content.js?v=20261205.1';
+import {bank,eligibleQuestions,makeSession,submitAnswer,evaluateSession,retrySession,shuffle} from './engine.js?v=20261205.1';
 import {EvaluationMusic} from './evaluation-music.js';
 import {supportsQuizSound,playQuizSound,stopQuizSound} from './quiz-sound.js?v=20261204.2';
-import {chooseReaction,defaultReaction,startRemedial,prepareRemedialQuestion,answerRemedial} from './quiz-session.js?v=20261204.4';
+import {chooseReaction,defaultReaction,startRemedial,prepareRemedialQuestion,answerRemedial} from './quiz-session.js?v=20261205.1';
 import {reactions} from './quiz-reactions.js?v=20261204.2';
 
 const icons={
@@ -50,6 +50,7 @@ let config={courseId:courses[0].id,...courses[0].setup,cumulative:false,topicId:
 let setupExpanded=false, countAdjusted=false, mapFilter='all';
 const labels={home:'Beranda',setup:'Latihan',study:'Ruang belajar',flash:'Flip card',progress:'Riwayat latihan',sources:'Sumber & cakupan',quiz:'Latihan',results:'Evaluasi latihan'};
 const examLabels={uts:'UTS',uas:'UAS',mix:'UTS + UAS'};
+const topicExamLabel=topic=>examLabels[topic.alsoUas?'mix':topic.exam];
 const difficultyLabels={easy:'Easy',medium:'Medium',hard:'Hard',mix:'Campuran'};
 const modeCourses={setup:null,study:null,flash:null};
 const pickerSearch={setup:'',study:'',flash:''};
@@ -255,6 +256,7 @@ function presetConfig(preset){
 }
 
 function setupPresets(){
+  const uasFocus=getCourse(config.courseId).syllabus.uasFocus;
   return `<fieldset class="preset-group">
     <legend class="quiz-announcement">Tujuan latihan</legend>
     ${presets.map(preset=>{
@@ -264,7 +266,7 @@ function setupPresets(){
       const selected=!config.topicId&&config.exam===candidate.exam&&config.difficulty===candidate.difficulty&&config.count===count&&(config.exam!=='uas'||!config.cumulative);
       return `<label class="preset">
         <input type="radio" name="preset" value="${preset.id}" ${selected?'checked':''} ${available?'':'disabled'}>
-        <span class="preset-print"><span class="preset-icon">${icon(preset.icon)}</span><span><strong>${preset.title}</strong><small>${preset.description}</small></span></span>
+        <span class="preset-print"><span class="preset-icon">${icon(preset.icon)}</span><span><strong>${preset.title}</strong><small>${preset.id==='uas'&&uasFocus?'5 kelompok materi sesuai info UAS':preset.description}</small></span></span>
         <span class="preset-count">${count} soal</span>
       </label>`;
     }).join('')}
@@ -290,9 +292,9 @@ function setupView(){
         <summary>Atur sendiri</summary>
         <div class="setup-fields">
           <fieldset class="field-group"><legend>Cakupan ujian</legend>
-            ${choiceGroup('exam',[['uts','UTS · minggu 1–7'],['uas','UAS · minggu 9–15'],['mix','Campuran · semua materi']],config.exam)}
+            ${choiceGroup('exam',[['uts','UTS · minggu 1–7'],['uas',course.syllabus.uasFocus?'UAS · fokus ujian':'UAS · minggu 9–15'],['mix','Campuran · semua materi']],config.exam)}
           </fieldset>
-          ${config.exam==='uas'?`<label class="checklabel"><input type="checkbox" name="cumulative" ${config.cumulative?'checked':''}><span>UAS kumulatif: ikutkan materi UTS juga.</span></label>`:''}
+          ${config.exam==='uas'?`<label class="checklabel"><input type="checkbox" name="cumulative" ${config.cumulative?'checked':''}><span>Latihan tambahan dengan materi UTS</span></label>`:''}
           <fieldset class="field-group"><legend>Tingkat kesulitan</legend>
             ${choiceGroup('difficulty',[['easy','Easy · konsep'],['medium','Medium · penerapan'],['hard','Hard · analisis'],['mix','Campuran']],config.difficulty)}
           </fieldset>
@@ -304,6 +306,7 @@ function setupView(){
       <section class="setup-preview" aria-label="Ringkasan latihan">
         <p id="setup-summary" class="setup-summary"><strong>${sessionScope(config)} · ${difficultyLabels[config.difficulty]} · ${config.count} soal</strong>
           <span>${available} soal tersedia.${countAdjusted?' Jumlah disesuaikan dengan stok.':''}</span></p>
+        ${config.exam==='uas'&&!config.cumulative&&!topic&&course.syllabus.uasFocus?`<p class="subtle">${esc(course.syllabus.uasFocus)}</p>`:''}
         ${examples.length?`<div class="preview-topics"><p>${topic?'Topik latihan':'Contoh topik di sesi ini'}</p><ul>${examples.map(t=>`<li>${esc(t.title)}</li>`).join('')}</ul></div>`:'<p class="field-help">Coba ubah tingkat atau cakupan untuk melihat soal yang tersedia.</p>'}
         <button type="submit" class="button primary wide start-button" ${available?'':'disabled'}>${available?`Mulai ${config.count} soal`:'Belum ada soal'} ${icon('arrow')}</button>
       </section>
@@ -530,7 +533,7 @@ function resultsView(){
     </section>`;
 }
 
-function filteredTopics(){const query=librarySearch.toLowerCase().trim();return topicsFor(modeCourses.study).filter(t=>(libraryExam==='mix'||t.exam===libraryExam)&&(!query||`${t.title} ${t.coverage.join(' ')} ${concepts.filter(c=>c.topicId===t.id).map(c=>c.title+' '+c.text).join(' ')}`.toLowerCase().includes(query)));}
+function filteredTopics(){const query=librarySearch.toLowerCase().trim();return topicsFor(modeCourses.study).filter(t=>topicMatchesExam(t,libraryExam)&&(!query||`${t.title} ${t.coverage.join(' ')} ${concepts.filter(c=>c.topicId===t.id).map(c=>c.title+' '+c.text).join(' ')}`.toLowerCase().includes(query)));}
 function studyView(){
   return `${pageTitle('Ruang belajar','Baca konsep, lihat contoh, lalu coba latihan topik.')}
     <div class="filter-bar">
@@ -538,7 +541,7 @@ function studyView(){
       <select id="library-exam" aria-label="Filter materi ujian">
         <option value="mix" ${libraryExam==='mix'?'selected':''}>Semua materi</option>
         <option value="uts" ${libraryExam==='uts'?'selected':''}>Materi UTS</option>
-        <option value="uas" ${libraryExam==='uas'?'selected':''}>Materi UAS (9–15)</option>
+        <option value="uas" ${libraryExam==='uas'?'selected':''}>Materi UAS</option>
       </select>
     </div><div id="library-content">${studyContent()}</div>`;
 }
@@ -552,11 +555,11 @@ function studyContent(){
   return `<div class="library-layout">
     <label class="mobile-topic">Topik<select id="library-topic">${filtered.map(t=>`<option value="${t.id}" ${t.id===selectedTopic?'selected':''}>${t.week}. ${esc(t.title)}</option>`).join('')}</select></label>
     <nav class="topic-list" aria-label="Daftar topik">${filtered.map(t=>`<button data-topic-select="${t.id}" ${t.id===selectedTopic?'aria-current="page"':''}>
-      <span class="topic-index">${String(t.week).padStart(2,'0')}</span><span>${esc(t.title)}<br><small>${t.exam.toUpperCase()} · ${t.items.length} konsep</small></span>
+      <span class="topic-index">${String(t.week).padStart(2,'0')}</span><span>${esc(t.title)}<br><small>${topicExamLabel(t)} · ${t.items.length} konsep</small></span>
       ${saved.read.includes(t.id)?`<span class="read-icon" aria-label="Sudah dibaca">${icon('check')}</span>`:''}
     </button>`).join('')}</nav>
     <article class="panel article">
-      <span class="subtle">Pertemuan ${topic.week} · ${topic.exam.toUpperCase()} · RPS${topic.pages?' halaman '+esc(topic.pages):''}</span>
+      <span class="subtle">Pertemuan ${topic.week} · ${topicExamLabel(topic)} · RPS${topic.pages?' halaman '+esc(topic.pages):''}</span>
       <h2>${esc(topic.title)}</h2><p class="article-intro">${esc(topic.intro)}</p>
       <p class="subtle">Cakupan RPS · ${topic.coverage.map(esc).join(' · ')}</p>
       ${cards.map(c=>`<section class="concept" id="${c.id}" tabindex="-1"><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p><p class="example"><strong>Contoh</strong> · ${esc(c.scenario)} ${esc(c.conclusion)}</p></section>`).join('')}
@@ -572,7 +575,8 @@ function studyContent(){
 }
 
 function startFlash(topicId=null,exam='mix',onlyUnknown=false,courseId=modeCourses.flash){
-  const eligible=concepts.filter(c=>c.courseId===courseId&&(!topicId||c.topicId===topicId)&&(exam==='mix'||topics.find(t=>t.id===c.topicId).exam===exam)&&(!onlyUnknown||!saved.flashKnown.includes(c.id)));
+  const matchingTopics=new Set(topicsFor(courseId).filter(t=>topicMatchesExam(t,exam)).map(t=>t.id));
+  const eligible=concepts.filter(c=>matchingTopics.has(c.topicId)&&(!topicId||c.topicId===topicId)&&(!onlyUnknown||!saved.flashKnown.includes(c.id)));
   flash={cards:shuffle(eligible),index:0,flipped:false,known:0,again:[],topicId,exam,onlyUnknown,courseId,complete:false};
 }
 function flashView(){
@@ -599,7 +603,7 @@ function flashView(){
 }
 
 function showFlashTopics(){
-  const courseTopics=topicsFor(flash.courseId).filter(t=>flash.exam==='mix'||t.exam===flash.exam);
+  const courseTopics=topicsFor(flash.courseId).filter(t=>topicMatchesExam(t,flash.exam));
   const options=[{id:'',title:'Semua topik'},...courseTopics];
   const dialog=document.createElement('dialog');
   dialog.className='flash-topic-dialog';
@@ -608,7 +612,7 @@ function showFlashTopics(){
     <ul class="flash-topic-list">${options.map(option=>{
       const current=(flash.topicId||'')===option.id;
       return `<li><button data-action="select-flash-topic" data-topic="${option.id}" ${current?'aria-current="true"':''}>
-        <span>${esc(option.title)}${option.exam?`<small>${option.exam.toUpperCase()} · Pertemuan ${option.week}</small>`:''}</span>
+        <span>${esc(option.title)}${option.exam?`<small>${topicExamLabel(option)} · Pertemuan ${option.week}</small>`:''}</span>
         ${current?icon('check'):''}
       </button></li>`;
     }).join('')}</ul>`;
@@ -678,7 +682,7 @@ function sourcesView(){
     const courseQuestions=questionsFor(course.id);
     const rows=topicsFor(course.id).map(topic=>{
       const count=courseQuestions.filter(q=>q.topicId===topic.id).length;
-      return `<tr><td>${topic.week} · ${topic.exam.toUpperCase()}</td><td>${esc(topic.coverage.join(' · '))}</td><td><a href="#study" data-learn-topic="${topic.id}">${esc(topic.title)}</a><br>${topic.items.length} konsep · ${count} soal</td></tr>`;
+      return `<tr><td>${topic.week} · ${topicExamLabel(topic)}</td><td>${esc(topic.coverage.join(' · '))}</td><td><a href="#study" data-learn-topic="${topic.id}">${esc(topic.title)}</a><br>${topic.items.length} konsep · ${count} soal</td></tr>`;
     }).join('');
     return `<section class="panel" style="margin-bottom:25px"><h2 style="font-size:1.2rem">${esc(course.title)}</h2><p style="margin-top:12px">${esc(course.rps)}</p><div class="notice">${esc(course.syllabus.uas)}</div><p class="subtle">${esc(course.syllabus.limits)}</p><div class="table-wrap"><table class="coverage"><thead><tr><th>Pertemuan</th><th>Cakupan RPS</th><th>Latihan & bacaan</th></tr></thead><tbody>${rows}</tbody></table></div><p class="subtle" style="margin-top:16px">${courseQuestions.length} soal dari pertemuan 1–7 dan 9–15. ${esc(course.syllabus.practice)}</p></section>`;
   }).join('');
@@ -865,9 +869,9 @@ app.addEventListener('change',event=>{
     }else if(name==='cumulative')config.cumulative=input.checked;
     else if(name==='count')config.count=Number(value);
     else config[name]=value;
-    if(name==='exam'&&config.topicId){
+    if((name==='exam'||name==='cumulative')&&config.topicId){
       const topic=topics.find(t=>t.id===config.topicId);
-      if(topic.exam!==value&&value!=='mix'&&!(value==='uas'&&config.cumulative))config.topicId=null;
+      if(!topicMatchesExam(topic,config.exam)&&!(config.exam==='uas'&&config.cumulative))config.topicId=null;
     }
     render();
     const target=name==='cumulative'?app.querySelector('[name="cumulative"]'):app.querySelector(`[name="${name}"][value="${value}"]`);
@@ -883,7 +887,7 @@ app.addEventListener('change',event=>{
   if(input.name==='flash-exam'||input.id==='flash-unknown'){
     const exam=input.name==='flash-exam'?input.value:flash.exam;
     const topic=topics.find(t=>t.id===flash.topicId);
-    const topicId=topic&&(exam==='mix'||topic.exam===exam)?topic.id:null;
+    const topicId=topic&&topicMatchesExam(topic,exam)?topic.id:null;
     const onlyUnknown=input.id==='flash-unknown'?input.checked:flash.onlyUnknown;
     startFlash(topicId,exam,onlyUnknown);
     render();
@@ -966,7 +970,7 @@ document.addEventListener('click',event=>{
     case 'confirm-finish':requestFinish();break;
     case 'learn-topic':learnTopic(target.dataset.topic);break;
     case 'learn-concept':{const c=concepts.find(c=>c.id===target.dataset.concept);learnTopic(c.topicId,c.id);break;}
-    case 'practice-topic':{const topic=topics.find(t=>t.id===target.dataset.topic);modeCourses.setup=topic.courseId;config={...config,courseId:topic.courseId,exam:topic.exam,topicId:topic.id,count:10,difficulty:getCourse(topic.courseId).setup.difficulty,cumulative:false};countAdjusted=false;navigate('setup');break;}
+    case 'practice-topic':{const topic=topics.find(t=>t.id===target.dataset.topic);modeCourses.setup=topic.courseId;config={...config,courseId:topic.courseId,exam:libraryExam==='uas'&&topicMatchesExam(topic,'uas')?'uas':topic.exam,topicId:topic.id,count:10,difficulty:getCourse(topic.courseId).setup.difficulty,cumulative:false};countAdjusted=false;navigate('setup');break;}
     case 'flash-topic':{const topic=topics.find(t=>t.id===target.dataset.topic);modeCourses.flash=topic.courseId;startFlash(topic.id,'mix',false,topic.courseId);navigate('flash');break;}
     case 'mark-read':{const id=target.dataset.topic;saved.read=saved.read.includes(id)?saved.read.filter(x=>x!==id):[...saved.read,id];persist();render();app.querySelector('[data-action="mark-read"]')?.focus();toast(saved.read.includes(id)?'Topik ditandai sudah dibaca.':'Tanda sudah dibaca dilepas.');break;}
     case 'retry':replaceActiveSession(()=>startSession(()=>retrySession(resultSession||saved.history.at(-1))));break;
@@ -1031,7 +1035,7 @@ render();
 if(document.modelContext?.registerTool){
   const lifecycle=new AbortController();
   const tools=[
-    {name:'read_study_catalog',title:'Read study catalog',description:'Read available syllabus topics and practice counts. Does not start a session or expose answer keys.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:false},execute:()=>({topics:topics.map(t=>({id:t.id,title:t.title,exam:t.exam,week:t.week})),concepts:concepts.length,questions:bank.length})},
+    {name:'read_study_catalog',title:'Read study catalog',description:'Read available syllabus topics and practice counts. Does not start a session or expose answer keys.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,untrustedContentHint:false},execute:()=>({topics:topics.map(t=>({id:t.id,title:t.title,exam:t.exam,exams:['uts','uas'].filter(exam=>topicMatchesExam(t,exam)),week:t.week})),concepts:concepts.length,questions:bank.length})},
     {name:'open_study_topic',title:'Open study topic',description:'Navigate the visible reading room to one syllabus topic. Does not mark it read or change quiz answers.',inputSchema:{type:'object',properties:{topicId:{type:'string'}},required:['topicId'],additionalProperties:false},annotations:{readOnlyHint:false,untrustedContentHint:false},execute:input=>{if(!input||typeof input.topicId!=='string'||!topics.some(t=>t.id===input.topicId))throw new Error('Unknown topicId');learnTopic(input.topicId);return {topicId:input.topicId,view:'study'};}},
   ];
   for(const tool of tools)try{Promise.resolve(document.modelContext.registerTool(tool,{signal:lifecycle.signal})).catch(()=>{});}catch{}

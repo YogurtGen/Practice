@@ -1,4 +1,4 @@
-import {personalityCourse,personalitySources,personalityTopics} from './personality.js?v=20261204.4';
+import {personalityCourse,personalitySources,personalityTopics} from './personality.js?v=20261205.1';
 
 export const contentVersion = '2026-10-08.1';
 export const sources = {
@@ -179,6 +179,10 @@ export const topics = [
   ...educationTopics.map(topic=>({...topic,courseId:'psikologi-pendidikan'})),
   ...personalityTopics,
 ];
+
+export function topicMatchesExam(topic,exam){
+  return exam==='mix'||topic.exam===exam||(exam==='uas'&&Boolean(topic.alsoUas));
+}
 
 export const concepts = topics.flatMap(topic => topic.items.map(row => ({
   id:`${topic.id}.${row[0]}`, topicId:topic.id, courseId:topic.courseId, title:row[1],

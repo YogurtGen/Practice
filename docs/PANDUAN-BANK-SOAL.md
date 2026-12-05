@@ -2,6 +2,8 @@
 
 Gunakan RPS untuk menentukan topik dan cakupan UTS/UAS. Cek materi kuliah atau rujukan yang dipakai pada topik itu sebelum menulis definisi, kasus, dan kunci.
 
+Untuk fokus UAS Teori dan Tes Kepribadian Desember 2026, gunakan info kelas yang mencakup DISC dan PAPI, Kraepelin dan Pauli, Grafis dan Wartegg, Rorschach dan TAT, serta tes kepribadian kontemporer. DISC tercatat sebagai pertemuan 7 di RPS dan dipakai di kedua filter ujian. Atur topik bersama lewat `alsoUas` pada data topik dan pakai `topicMatchesExam` untuk latihan, bacaan, serta flip card.
+
 ## Bahasa soal
 
 Tulis pertanyaan, kasus, dan pembahasan dalam bahasa Indonesia yang biasa dipakai mahasiswa. Pakai istilah teknis sesuai bentuk yang mereka temui di kelas. Kalau istilah Inggris lebih dikenal, pakai istilah itu sebagai nama konsep dan jelaskan artinya dalam bahasa Indonesia. Kalau istilah Indonesianya umum, pertahankan dan sertakan istilah Inggris saat membantu menghubungkan soal dengan bahan kuliah.
