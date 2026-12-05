@@ -1,4 +1,4 @@
-export const quizLanguageVersion='2026-12-04.plain-2';
+export const quizLanguageVersion='2026-12-05.plain-3';
 
 // These rows change wording only; the academic source and concept IDs stay in content.js.
 // Each row holds the label, short definition, correct conclusion, and three incorrect alternatives.
